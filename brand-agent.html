@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrandForge – Naming & Trademark Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #ffffff; --bg2: #f8f8f6; --bg3: #f2f2ef;
+  --border: #e5e5e0; --border2: #d0d0ca;
+  --text: #1a1a18; --text2: #4a4a44; --muted: #9a9a92;
+  --green: #1a6b3a; --green-bg: #f0faf4; --green-border: #b8dfc8;
+  --red: #8b1a1a; --red-bg: #fdf0f0; --red-border: #dbb8b8;
+  --amber: #7a5500; --amber-bg: #fdf8f0; --amber-border: #ddd0a8;
+  --blue: #1a3a6b; --blue-bg: #f0f4fa; --blue-border: #b8c8df;
+  --purple: #4a1a6b; --purple-bg: #f6f0fa; --purple-border: #c8b8df;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; min-height:100vh; }
+.wrap { max-width:780px; margin:0 auto; padding:60px 24px 120px; }
+
+/* ── HEADER ── */
+.logo { display:flex; align-items:center; gap:10px; margin-bottom:52px; }
+.logo-mark { width:26px; height:26px; background:var(--text); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.logo-mark svg { fill:white; width:12px; height:12px; }
+.logo-name { font-size:12px; font-weight:600; letter-spacing:3px; text-transform:uppercase; }
+h1 { font-family:'Playfair Display',serif; font-size:clamp(34px,6vw,56px); font-weight:900; line-height:1.04; letter-spacing:-1.5px; margin-bottom:12px; }
+h1 em { font-style:italic; color:var(--text2); }
+.subtitle { font-size:14px; color:var(--muted); margin-bottom:32px; }
+.hdiv { border:none; border-top:1px solid var(--border); margin-bottom:36px; }
+
+/* ── BACKEND BAR ── */
+.backend-bar { display:flex; align-items:center; gap:10px; padding:11px 16px; border:1px solid var(--border); background:var(--bg2); margin-bottom:36px; }
+.bdot { width:6px; height:6px; border-radius:50%; background:var(--border2); flex-shrink:0; transition:background 0.3s; }
+.bdot.ok { background:#1a6b3a; }
+.backend-bar input { border:none; background:transparent; flex:1; font-size:13px; padding:0; outline:none; color:var(--text2); font-family:'Inter',sans-serif; }
+.test-btn { background:transparent; border:1px solid var(--border); color:var(--muted); font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; padding:5px 11px; cursor:pointer; font-family:'Inter',sans-serif; transition:all 0.12s; white-space:nowrap; }
+.test-btn:hover { border-color:var(--text2); color:var(--text); }
+
+/* ── FORM ── */
+.sec-label { font-size:11px; font-weight:600; letter-spacing:2.5px; text-transform:uppercase; color:var(--muted); margin-bottom:14px; }
+.fg { margin-bottom:18px; }
+label { display:block; font-size:12px; font-weight:500; color:var(--text2); margin-bottom:7px; }
+input[type=text], textarea, select {
+  width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text);
+  font-family:'Inter',sans-serif; font-size:14px; padding:11px 14px; outline:none;
+  transition:border-color 0.15s, box-shadow 0.15s; appearance:none;
+}
+input[type=text]:focus, textarea:focus, select:focus { border-color:var(--text); box-shadow:0 0 0 2px rgba(26,26,24,0.05); }
+textarea { min-height:90px; resize:vertical; line-height:1.6; }
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.g3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+
+.tags { display:flex; flex-wrap:wrap; gap:7px; }
+.tbtn { background:transparent; border:1px solid var(--border); color:var(--muted); font-family:'Inter',sans-serif; font-size:12px; font-weight:500; padding:6px 14px; cursor:pointer; transition:all 0.15s; }
+.tbtn:hover { border-color:var(--text2); color:var(--text2); }
+.tbtn.on { background:var(--text); color:white; border-color:var(--text); }
+
+.counts { display:flex; gap:8px; }
+.cbtn { flex:1; background:transparent; border:1px solid var(--border); color:var(--muted); font-family:'Inter',sans-serif; font-size:14px; font-weight:500; padding:10px; cursor:pointer; transition:all 0.15s; text-align:center; }
+.cbtn:hover { border-color:var(--text2); color:var(--text2); }
+.cbtn.on { background:var(--text); color:white; border-color:var(--text); }
+
+/* ── TABS (generate / search) ── */
+.mode-tabs { display:flex; gap:0; margin-bottom:36px; border-bottom:2px solid var(--border); }
+.mtab { background:transparent; border:none; padding:14px 0; margin-right:32px; font-family:'Playfair Display',serif; font-size:20px; font-weight:700; font-style:italic; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-2px; transition:all 0.15s; }
+.mtab:hover { color:var(--text2); }
+.mtab.active { color:var(--text); border-bottom-color:var(--text); }
+.mode-panel { display:none; }
+.mode-panel.active { display:block; }
+
+/* ── PROGRESS ── */
+.pbar-wrap { display:none; margin-bottom:4px; }
+.pbar-wrap.show { display:block; }
+.pbar { height:1px; background:var(--border); overflow:hidden; margin-bottom:10px; }
+.pfill { height:100%; background:var(--text); width:0%; transition:width 0.6s ease; }
+.sline { font-size:12px; color:var(--muted); font-family:'JetBrains Mono',monospace; min-height:18px; }
+
+.btn-go { width:100%; background:var(--text); color:white; font-family:'Inter',sans-serif; font-weight:600; font-size:14px; letter-spacing:1.5px; text-transform:uppercase; padding:17px; border:none; cursor:pointer; transition:opacity 0.15s; margin-top:8px; }
+.btn-go:hover { opacity:0.82; }
+.btn-go:disabled { background:var(--border); color:var(--muted); cursor:not-allowed; }
+
+/* ── RESULTS LAYOUT ── */
+.results-wrap { margin-top:56px; }
+.track-section { margin-bottom:40px; }
+.track-header { display:flex; align-items:center; gap:16px; margin-bottom:16px; }
+.track-pill { font-size:10px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:4px 12px; }
+.track-pill.creative { background:var(--purple-bg); color:var(--purple); border:1px solid var(--purple-border); }
+.track-pill.safe { background:var(--blue-bg); color:var(--blue); border:1px solid var(--blue-border); }
+.track-desc { font-size:12px; color:var(--muted); }
+.track-line { flex:1; height:1px; background:var(--border); }
+
+.rgrid { border:1px solid var(--border); }
+.card { background:var(--bg); padding:28px 30px; border-bottom:1px solid var(--border); transition:background 0.12s; }
+.card:last-child { border-bottom:none; }
+.card:hover { background:var(--bg2); }
+
+/* ── CARD HEAD ── */
+.card-head { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:16px; gap:20px; }
+.bname { font-family:'Playfair Display',serif; font-size:26px; font-weight:700; line-height:1.1; letter-spacing:-0.3px; }
+.btagline { color:var(--muted); font-size:13px; margin-top:4px; font-style:italic; }
+.badges { display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0; }
+
+/* ── BADGES ── */
+.badge { display:inline-flex; align-items:center; gap:5px; font-size:10px; font-weight:600; letter-spacing:1.5px; padding:4px 9px; text-transform:uppercase; white-space:nowrap; }
+.dot { width:5px; height:5px; border-radius:50%; background:currentColor; flex-shrink:0; }
+.badge.loading  { color:var(--muted); background:var(--bg3); animation:pulse 1.2s infinite; }
+.badge.clear    { color:var(--green); background:var(--green-bg); }
+.badge.conflict { color:var(--red);   background:var(--red-bg); }
+.badge.similar  { color:var(--amber); background:var(--amber-bg); }
+.badge.err      { color:var(--muted); background:var(--bg3); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* ── RISK SEMAPHORE ── */
+.risk-row { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+.risk-chip { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:500; padding:5px 10px; border:1px solid; }
+.risk-chip .risk-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.risk-basso  { color:var(--green); border-color:var(--green-border); background:var(--green-bg); }
+.risk-basso .risk-dot  { background:var(--green); }
+.risk-medio  { color:var(--amber); border-color:var(--amber-border); background:var(--amber-bg); }
+.risk-medio .risk-dot  { background:#c8800a; }
+.risk-alto   { color:var(--red);   border-color:var(--red-border);   background:var(--red-bg); }
+.risk-alto .risk-dot   { background:var(--red); }
+
+/* ── CARD BODY ── */
+.territory-tag { display:inline-block; font-size:11px; font-family:'JetBrains Mono',monospace; color:var(--muted); background:var(--bg2); border:1px solid var(--border); padding:3px 9px; margin-bottom:12px; }
+.tov { font-size:12px; color:var(--text2); font-style:italic; margin-bottom:12px; }
+.rationale { color:var(--text2); font-size:13px; line-height:1.7; margin-bottom:14px; }
+.sw-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+.sw-col label { font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+.sw-list { list-style:none; }
+.sw-list li { font-size:12px; color:var(--text2); padding:3px 0; display:flex; gap:6px; }
+.sw-list li::before { content:'↗'; color:var(--green); flex-shrink:0; }
+.sw-list.w li::before { content:'↘'; color:var(--amber); }
+
+.variants-row { display:flex; gap:7px; flex-wrap:wrap; margin-bottom:16px; align-items:center; }
+.variants-label { font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+.variant-chip { font-family:'Playfair Display',serif; font-size:13px; font-style:italic; padding:3px 10px; border:1px solid var(--border); color:var(--text2); cursor:pointer; transition:all 0.12s; }
+.variant-chip:hover { border-color:var(--text); color:var(--text); }
+
+/* ── RISK SCORE ── */
+.risk-score-wrap { display:flex; align-items:center; gap:16px; padding:14px 18px; margin-bottom:14px; border:1px solid var(--border); }
+.risk-score-wrap.rs-low    { background:#f0faf4; border-color:#b8e6c8; }
+.risk-score-wrap.rs-medium { background:#fdf8f0; border-color:#f0d0a0; }
+.risk-score-wrap.rs-high   { background:#fdf0f0; border-color:#e8b8b8; }
+.rs-left { display:flex; flex-direction:column; align-items:center; min-width:52px; }
+.rs-number { font-size:34px; font-weight:900; line-height:1; font-family:'Georgia',serif; }
+.rs-label  { font-size:11px; color:var(--muted); }
+.rs-low    .rs-number { color:#1a6b3a; }
+.rs-medium .rs-number { color:#c8800a; }
+.rs-high   .rs-number { color:#8b1a1a; }
+.rs-right  { flex:1; }
+.rs-bar-track { height:5px; background:rgba(0,0,0,0.1); margin-bottom:6px; }
+.rs-bar-fill  { height:100%; }
+.rs-low    .rs-bar-fill { background:#1a6b3a; }
+.rs-medium .rs-bar-fill { background:#c8800a; }
+.rs-high   .rs-bar-fill { background:#8b1a1a; }
+.rs-verdict   { font-size:12px; font-weight:600; margin-bottom:4px; }
+.rs-low    .rs-verdict { color:#1a6b3a; }
+.rs-medium .rs-verdict { color:#c8800a; }
+.rs-high   .rs-verdict { color:#8b1a1a; }
+.rs-breakdown { font-size:10px; color:var(--muted); }
+
+/* ── NICE PICKER ── */
+.nice-wrap { margin-bottom:20px; }
+.nice-toggle { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--muted); cursor:pointer; border:none; background:none; padding:0; font-family:inherit; }
+.nice-toggle:hover { color:var(--text); }
+.nice-toggle .arrow { transition:transform 0.2s; display:inline-block; }
+.nice-toggle.open .arrow { transform:rotate(90deg); }
+.nice-grid { display:none; margin-top:10px; display:flex; flex-wrap:wrap; gap:5px; }
+.nice-chip { font-size:10px; font-weight:600; padding:4px 9px; border:1px solid var(--border); background:var(--bg2); color:var(--muted); cursor:pointer; transition:all 0.1s; user-select:none; }
+.nice-chip:hover { border-color:var(--text2); color:var(--text); }
+.nice-chip.on { background:var(--text); color:var(--bg); border-color:var(--text); }
+.nice-selected-summary { font-size:11px; color:var(--muted); margin-top:6px; min-height:16px; }
+
+/* ── PDF BUTTON ── */
+.pdf-btn { display:inline-flex; align-items:center; gap:7px; margin-top:16px; padding:10px 20px; background:var(--text); color:var(--bg); font-size:12px; font-weight:600; letter-spacing:1px; cursor:pointer; border:none; text-transform:uppercase; transition:opacity 0.15s; }
+.pdf-btn:hover { opacity:0.8; }
+.pdf-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+/* ── EUIPO BOX ── */
+.eubox { border-top:1px solid var(--border); padding-top:18px; }
+.eut { font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
+.hits { display:grid; gap:7px; }
+.hit { background:var(--bg2); border:1px solid var(--border); padding:10px 14px; }
+.hit-name { font-weight:600; font-size:13px; margin-bottom:3px; }
+.hit-status { font-size:10px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:5px; }
+.hit-status.r { color:var(--red); }
+.hit-status.p { color:var(--amber); }
+.hit-status.e { color:var(--green); }
+.hit-meta { color:var(--muted); font-size:12px; line-height:1.6; }
+.clear-msg { color:var(--green); background:var(--green-bg); border:1px solid var(--green-border); padding:10px 14px; font-size:13px; }
+.elink { display:inline-block; margin-top:11px; font-size:12px; color:var(--muted); text-decoration:none; border-bottom:1px solid var(--border); transition:all 0.12s; }
+.elink:hover { color:var(--text); border-color:var(--text2); }
+
+/* ── WEB SEARCH ── */
+.wsbox { margin-top:13px; border:1px solid var(--border); background:var(--bg2); }
+.ws-head { padding:9px 14px; border-bottom:1px solid var(--border); }
+.ws-label { font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+.ws-body { padding:13px 14px; }
+.ws-loading { font-size:12px; color:var(--muted); font-family:'JetBrains Mono',monospace; display:flex; align-items:center; gap:8px; }
+.ws-spinner { width:8px; height:8px; border:1.5px solid var(--border2); border-top-color:var(--muted); border-radius:50%; animation:spin 0.7s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.ws-verdict { padding:9px 12px; font-size:12px; font-weight:500; margin-bottom:8px; }
+.ws-verdict.ok   { background:var(--green-bg); color:var(--green); border:1px solid var(--green-border); }
+.ws-verdict.warn { background:var(--amber-bg); color:var(--amber); border:1px solid var(--amber-border); }
+.ws-verdict.risk { background:var(--red-bg);   color:var(--red);   border:1px solid var(--red-border); }
+.ws-verdict.info { background:var(--blue-bg);  color:var(--blue);  border:1px solid var(--blue-border); }
+.ws-summary { font-size:12px; color:var(--text2); line-height:1.6; margin-bottom:7px; }
+.ws-findings { padding-left:14px; }
+.ws-findings li { font-size:11px; color:var(--muted); line-height:1.8; }
+
+/* ── SEARCH MODULE ── */
+.sr-form { margin-bottom:24px; }
+.sr-row1 { display:flex; align-items:flex-end; gap:12px; margin-bottom:12px; }
+.sr-row2 { display:flex; gap:12px; }
+.sr-field { display:flex; flex-direction:column; gap:5px; flex:1; }
+.sr-field-name { flex:2; }
+.sr-field-market { flex:0 0 160px; }
+.sr-label { font-size:10px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+.sr-input { width:100%; padding:12px 14px; border:1px solid var(--border); background:var(--bg2); font-size:14px; font-family:inherit; color:var(--text); outline:none; box-sizing:border-box; transition:border-color 0.15s; }
+.sr-input:focus { border-color:var(--text2); }
+.sr-select { width:100%; padding:12px 14px; border:1px solid var(--border); background:var(--bg2); font-size:13px; font-family:inherit; color:var(--text); outline:none; cursor:pointer; }
+.search-btn { background:var(--text); color:white; border:1px solid var(--text); padding:12px 22px; font-family:'Inter',sans-serif; font-size:12px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; cursor:pointer; white-space:nowrap; transition:opacity 0.15s; flex-shrink:0; align-self:flex-end; }
+.search-btn:hover { opacity:0.82; }
+.search-btn:disabled { background:var(--border); border-color:var(--border); color:var(--muted); cursor:not-allowed; }
+.search-hint { font-size:12px; color:var(--muted); margin-bottom:24px; }
+.src-card { border:1px solid var(--border); background:var(--bg); }
+.src-head { padding:20px 26px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.src-name { font-family:'Playfair Display',serif; font-size:22px; font-weight:700; }
+.src-body { padding:18px 26px 22px; border-top:1px solid var(--border); }
+@media(max-width:600px) { .sr-row1,.sr-row2{flex-direction:column} .sr-field-market{flex:1} .search-btn{width:100%} }
+
+/* ── SELECTION PANEL ── */
+.selection-wrap { margin-top:40px; border:1px solid var(--border); }
+.sel-header { padding:16px 22px; background:var(--bg2); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.sel-title { font-size:11px; font-weight:600; letter-spacing:2.5px; text-transform:uppercase; color:var(--muted); }
+.sel-hint { font-size:12px; color:var(--muted); }
+.sel-grid { padding:16px 22px; display:grid; gap:8px; }
+.sel-item { display:flex; align-items:center; gap:12px; padding:10px 14px; border:1px solid var(--border); cursor:pointer; transition:all 0.12s; }
+.sel-item:hover { background:var(--bg2); border-color:var(--border2); }
+.sel-item.selected { background:var(--bg2); border-color:var(--text); }
+.sel-check { width:16px; height:16px; border:1.5px solid var(--border2); flex-shrink:0; display:flex; align-items:center; justify-content:center; transition:all 0.12s; }
+.sel-item.selected .sel-check { background:var(--text); border-color:var(--text); }
+.sel-item.selected .sel-check::after { content:'✓'; font-size:10px; color:white; }
+.sel-name { font-family:'Playfair Display',serif; font-size:16px; font-weight:700; flex:1; }
+.sel-badges { display:flex; gap:6px; }
+.sel-track { font-size:10px; padding:2px 7px; }
+.sel-track.creative { background:var(--purple-bg); color:var(--purple); }
+.sel-track.safe { background:var(--blue-bg); color:var(--blue); }
+.compare-btn { width:100%; background:var(--text); color:white; font-family:'Inter',sans-serif; font-weight:600; font-size:13px; letter-spacing:1px; text-transform:uppercase; padding:14px; border:none; cursor:pointer; transition:opacity 0.15s; margin-top:12px; }
+.compare-btn:hover { opacity:0.82; }
+.compare-btn:disabled { background:var(--border); color:var(--muted); cursor:not-allowed; }
+
+/* ── COMPARISON ── */
+.comparison-wrap { margin-top:20px; border:1px solid var(--border); }
+.cmp-header { padding:14px 22px; background:var(--bg2); border-bottom:1px solid var(--border); font-size:11px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); }
+.cmp-grid { display:grid; gap:0; }
+.cmp-row { display:grid; border-bottom:1px solid var(--border); }
+.cmp-row:last-child { border-bottom:none; }
+.cmp-cell { padding:12px 16px; font-size:13px; border-right:1px solid var(--border); }
+.cmp-cell:last-child { border-right:none; }
+.cmp-cell.header { font-size:10px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); background:var(--bg2); }
+.cmp-name { font-family:'Playfair Display',serif; font-size:16px; font-weight:700; }
+
+.errbox { background:var(--red-bg); border:1px solid var(--red-border); padding:18px 20px; color:var(--red); font-size:13px; line-height:1.6; }
+.foot { margin-top:64px; padding-top:20px; border-top:1px solid var(--border); font-size:12px; color:var(--muted); line-height:1.9; text-align:center; }
+.foot a { color:var(--text2); text-decoration:none; border-bottom:1px solid var(--border); }
+@media(max-width:600px) { .g2,.g3,.sw-grid{grid-template-columns:1fr} .card{padding:20px} .card-head{flex-direction:column} .search-row{flex-direction:column} .search-row input{border-right:1px solid var(--border);border-bottom:none} .search-btn{width:100%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="logo">
+  <div class="logo-mark"><svg viewBox="0 0 12 12"><path d="M6 0L12 6L6 12L0 6Z"/></svg></div>
+  <span class="logo-name">BrandForge</span>
+</div>
+
+<h1>Naming &amp; Trademark<br><em>Intelligence.</em></h1>
+<p class="subtitle">Generazione AI · Screening branding · Verifica EUIPO · Selezione finale</p>
+<hr class="hdiv">
+
+<div class="backend-bar">
+  <div class="bdot" id="bdot"></div>
+  <input type="text" id="backend-url" value="" placeholder="URL backend (lascia vuoto — usa localhost)">
+  <button class="test-btn" onclick="testHealth()">Testa connessione</button>
+</div>
+
+<!-- MODE TABS -->
+<div class="mode-tabs">
+  <button class="mtab active" onclick="switchMode('generate')">Genera nomi</button>
+  <button class="mtab" onclick="switchMode('search')">Cerca un nome</button>
+</div>
+
+<!-- ═══ GENERATE PANEL ═══ -->
+<div class="mode-panel active" id="panel-generate">
+
+  <div class="fg">
+    <div class="sec-label" style="margin-bottom:14px">Brief</div>
+    <label>Descrivi il business</label>
+    <textarea id="desc" placeholder="Es. Studio legale specializzato in diritto d'impresa e startup, con focus su tech e internazionalizzazione. Clientela: founder, VC, multinazionali."></textarea>
+  </div>
+
+  <div class="g2" style="margin-bottom:18px">
+    <div class="fg" style="margin-bottom:0">
+      <label>Settore</label>
+      <select id="sect">
+        <option>Food & Beverage</option><option>Fashion & Lifestyle</option>
+        <option>Tech & Software</option><option>Health & Wellness</option>
+        <option>Finance & Fintech</option><option>Legal & Consulting</option>
+        <option>E-commerce</option><option>Arte & Cultura</option>
+        <option>Immobiliare</option><option>Education</option><option>Altro</option>
+      </select>
+    </div>
+    <div class="fg" style="margin-bottom:0">
+      <label>Mercato target</label>
+      <select id="mkt">
+        <option>Italia</option><option>Europa</option>
+        <option>Globale</option><option>USA</option><option>UK</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="margin-bottom:20px">
+    <div class="sec-label">Stile</div>
+    <div class="tags">
+      <button class="tbtn" onclick="tog(this)">Moderno</button>
+      <button class="tbtn" onclick="tog(this)">Professionale</button>
+      <button class="tbtn on" onclick="tog(this)">Evocativo</button>
+      <button class="tbtn" onclick="tog(this)">Minimalista</button>
+      <button class="tbtn" onclick="tog(this)">Giocoso</button>
+      <button class="tbtn" onclick="tog(this)">Tecnico</button>
+      <button class="tbtn" onclick="tog(this)">100% Italiano</button>
+      <button class="tbtn" onclick="tog(this)">Internazionale</button>
+      <button class="tbtn" onclick="tog(this)">Neologismo</button>
+      <button class="tbtn" onclick="tog(this)">Acronimo</button>
+    </div>
+  </div>
+
+  <div style="margin-bottom:24px">
+    <div class="sec-label">Quanti nomi?</div>
+    <div class="counts">
+      <button class="cbtn" onclick="setcnt(this)" data-v="4">4</button>
+      <button class="cbtn on" onclick="setcnt(this)" data-v="6">6</button>
+      <button class="cbtn" onclick="setcnt(this)" data-v="8">8</button>
+    </div>
+  </div>
+
+  <div class="pbar-wrap" id="pbar-wrap">
+    <div class="pbar"><div class="pfill" id="pfill"></div></div>
+    <div class="sline" id="sline"></div>
+  </div>
+
+  <div class="nice-wrap" id="nice-wrap-gen">
+    <button class="nice-toggle" onclick="toggleNice('gen')">
+      <span class="arrow">▶</span> Classi NICE per la ricerca EUIPO
+    </button>
+    <div class="nice-grid" id="nice-grid-gen" style="display:none"></div>
+    <div class="nice-selected-summary" id="nice-summary-gen">Tutte le classi</div>
+  </div>
+
+  <button class="btn-go" id="gobtn" onclick="run()">Genera &amp; Verifica →</button>
+
+  <!-- RESULTS -->
+  <div id="results-wrap" style="display:none">
+
+    <div id="track-creative" class="track-section" style="display:none; margin-top:52px">
+      <div class="track-header">
+        <span class="track-pill creative">Creativi</span>
+        <span class="track-desc">Audaci, evocativi, alta memorabilità</span>
+        <div class="track-line"></div>
+      </div>
+      <div class="rgrid" id="grid-creative"></div>
+    </div>
+
+    <div id="track-safe" class="track-section" style="display:none">
+      <div class="track-header">
+        <span class="track-pill safe">Safe</span>
+        <span class="track-desc">Chiari, distintivi, più prudenti lato registrazione</span>
+        <div class="track-line"></div>
+      </div>
+      <div class="rgrid" id="grid-safe"></div>
+    </div>
+
+    <!-- SELECTION -->
+    <div class="selection-wrap" id="selection-wrap" style="display:none">
+      <div class="sel-header">
+        <span class="sel-title">Selezione finale</span>
+        <span class="sel-hint">Scegli i nomi da confrontare</span>
+      </div>
+      <div class="sel-grid" id="sel-grid"></div>
+      <div style="padding:0 22px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <button class="compare-btn" id="compare-btn" onclick="showComparison()" disabled>Confronta selezionati →</button>
+        <button class="pdf-btn" id="pdf-btn" onclick="exportPdf()" disabled>⬇ Esporta Report PDF</button>
+      </div>
+    </div>
+
+    <!-- COMPARISON -->
+    <div class="comparison-wrap" id="comparison-wrap" style="display:none">
+      <div class="cmp-header">Confronto nomi selezionati</div>
+      <div class="cmp-grid" id="cmp-grid"></div>
+    </div>
+
+  </div><!-- /results-wrap -->
+</div><!-- /panel-generate -->
+
+<!-- ═══ SEARCH PANEL ═══ -->
+<div class="mode-panel" id="panel-search">
+
+  <div class="sr-form">
+    <div class="sr-row1">
+      <div class="sr-field sr-field-name">
+        <label class="sr-label">Nome da verificare</label>
+        <input type="text" id="search-input" class="sr-input" placeholder="Es. Marezzato, Nuvilù, Ferro & Fuoco..." onkeydown="if(event.key==='Enter')runSearch()">
+      </div>
+      <button class="search-btn" id="search-btn" onclick="runSearch()">Cerca →</button>
+    </div>
+    <div class="sr-row2">
+      <div class="sr-field">
+        <label class="sr-label">Settore</label>
+        <input type="text" id="search-sector" class="sr-input" placeholder="Es. food, moda, tech, legal...">
+      </div>
+      <div class="sr-field sr-field-market">
+        <label class="sr-label">Mercato</label>
+        <select id="search-market" class="sr-select">
+          <option>Italia</option><option selected>Europa</option>
+          <option>Globale</option><option>USA</option><option>UK</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="nice-wrap" id="nice-wrap-sr">
+    <button class="nice-toggle" onclick="toggleNice('sr')">
+      <span class="arrow">▶</span> Filtra per classi NICE
+    </button>
+    <div class="nice-grid" id="nice-grid-sr" style="display:none"></div>
+    <div class="nice-selected-summary" id="nice-summary-sr">Tutte le classi</div>
+  </div>
+  <div id="search-result" style="display:none">
+    <div class="src-card">
+      <div class="src-head">
+        <div class="src-name" id="sr-name">—</div>
+        <div class="badges">
+          <span class="badge loading" id="sr-badge"><div class="dot"></div>VERIFICA...</span>
+        </div>
+      </div>
+      <div class="src-body">
+        <div id="sr-risk"></div>
+        <div class="eut" id="sr-eut">EUIPO — caricamento...</div>
+        <div id="sr-euipo"></div>
+        <div id="sr-wsbox" style="display:none">
+          <div class="wsbox" style="margin-top:14px">
+            <div class="ws-head"><span class="ws-label">Ricerca web</span></div>
+            <div class="ws-body" id="sr-ws"></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap">
+          <a class="elink" id="sr-link" href="#" target="_blank">Apri su eSearch Plus EUIPO ↗</a>
+          <button class="pdf-btn" id="sr-pdf-btn" onclick="exportSinglePdf()" style="display:none;margin-top:0">⬇ Esporta Report PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="foot">
+  Dati EUIPO via API eSearch Plus · Screening web via Claude AI<br>
+  Un nome libero non garantisce la registrabilità — consulta sempre un esperto in PI.<br>
+  <a href="https://dev.euipo.europa.eu" target="_blank">EUIPO API Portal</a> &nbsp;·&nbsp;
+  <a href="https://euipo.europa.eu/eSearch/" target="_blank">eSearch Plus</a> &nbsp;·&nbsp;
+  <a href="https://euipo.europa.eu/ohimportal/en/apply-now" target="_blank">Registra un marchio UE</a>
+</footer>
+</div><!-- /wrap -->
+
+<script>
+// ── Helpers ───────────────────────────────────────────────
+function getBase() { const v=document.getElementById('backend-url').value.trim(); return v?v.replace(/\/$/,''):''; }
+function tog(el) { el.classList.toggle('on'); }
+function setcnt(el) { document.querySelectorAll('.cbtn').forEach(b=>b.classList.remove('on')); el.classList.add('on'); }
+function gstyles() { return [...document.querySelectorAll('.tbtn.on')].map(b=>b.textContent.trim()).join(', '); }
+function gcount() { const o=document.querySelector('.cbtn.on'); return o?(o.dataset.v||'6'):'6'; }
+
+function sp(pct, txt, act=true) {
+  document.getElementById('pbar-wrap').classList[act?'add':'remove']('show');
+  document.getElementById('pfill').style.width=pct+'%';
+  document.getElementById('sline').textContent=txt;
+}
+function cp() { document.getElementById('pbar-wrap').classList.remove('show'); document.getElementById('pfill').style.width='0%'; document.getElementById('sline').textContent=''; }
+
+function switchMode(name) {
+  document.querySelectorAll('.mtab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.mode-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  document.querySelectorAll('.mtab')[name==='generate'?0:1].classList.add('active');
+}
+
+async function testHealth() {
+  const dot=document.getElementById('bdot'); dot.className='bdot';
+  try { const r=await fetch(`${getBase()}/health`); dot.className=r.ok?'bdot ok':'bdot'; } catch { dot.className='bdot'; }
+}
+
+// ── Status map ────────────────────────────────────────────
+const STATUS_MAP = {
+  'Registered':{'l':'Registrato','c':'r'}, 'Filed':{'l':'Depositato','c':'p'},
+  'Under examination':{'l':'In esame','c':'p'}, 'Opposed':{'l':'Opposto','c':'p'},
+  'Refused':{'l':'Rifiutato','c':'e'}, 'Withdrawn':{'l':'Ritirato','c':'e'},
+  'Expired':{'l':'Scaduto','c':'e'}, 'Surrendered':{'l':'Rinunciato','c':'e'}, 'Cancelled':{'l':'Cancellato','c':'e'},
+};
+const isActive = s => ['Registered','Filed','Under examination','Opposed'].includes(s);
+
+// ── API calls ─────────────────────────────────────────────
+async function searchEuipo(name, niceClasses) {
+  const body = { text: name, page: 0, size: 8 };
+  if (niceClasses?.length) body.niceClasses = niceClasses;
+  const r = await fetch(`${getBase()}/euipo/search-clean`, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`EUIPO error ${r.status}`);
+  return r.json();
+}
+
+async function webSearchBrand(name, sector, wsBodyId, brandIdx, callback) {
+  const box = document.getElementById(wsBodyId);
+  if (!box) return;
+  box.innerHTML = `<div class="ws-loading"><div class="ws-spinner"></div>Ricerca web in corso...</div>`;
+  try {
+    const r = await fetch(`${getBase()}/web-search`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name, sector: sector||'generale' })
+    });
+    if (!r.ok) throw new Error(`${r.status}`);
+    const d = await r.json();
+    // store on brand for PDF
+    if (brandIdx != null && allBrands[brandIdx]) allBrands[brandIdx].webSearch = d;
+    if (callback) callback(d);
+    const labels = { ok:'✓ Nessun uso commerciale rilevante trovato', warn:'⚠ Alcuni usi presenti — approfondire', risk:'✕ Nome già usato commercialmente', info:'→ Informazioni limitate' };
+    let h = `<div class="ws-verdict ${d.verdict}">${labels[d.verdict]||d.summary}</div>`;
+    if (d.summary) h += `<div class="ws-summary">${d.summary}</div>`;
+    if (d.findings?.length) { h += `<ul class="ws-findings">`; d.findings.slice(0,3).forEach(f=>h+=`<li>${f}</li>`); h+=`</ul>`; }
+    box.innerHTML = h;
+  } catch(e) {
+    box.innerHTML = `<div style="font-size:12px;color:var(--muted)">Ricerca web non disponibile.</div>`;
+  }
+}
+
+// ── NICE Classes picker ───────────────────────────────────
+const NICE_CLASSES = [
+  {n:'1',  l:'Prodotti chimici'},
+  {n:'2',  l:'Pitture, vernici'},
+  {n:'3',  l:'Cosmetici, detergenti'},
+  {n:'4',  l:'Combustibili, oli'},
+  {n:'5',  l:'Farmaceutici'},
+  {n:'6',  l:'Metalli comuni'},
+  {n:'7',  l:'Macchine, motori'},
+  {n:'8',  l:'Utensili manuali'},
+  {n:'9',  l:'Apparecchi scientifici, elettronici'},
+  {n:'10', l:'Apparecchi medicali'},
+  {n:'11', l:'Illuminazione, riscaldamento'},
+  {n:'12', l:'Veicoli'},
+  {n:'13', l:'Armi da fuoco'},
+  {n:'14', l:'Metalli preziosi, gioielli'},
+  {n:'15', l:'Strumenti musicali'},
+  {n:'16', l:'Carta, cartoleria'},
+  {n:'17', l:'Gomma, plastica'},
+  {n:'18', l:'Cuoio, borse'},
+  {n:'19', l:'Materiali da costruzione'},
+  {n:'20', l:'Mobili, arredamento'},
+  {n:'21', l:'Utensili casalinghi'},
+  {n:'22', l:'Corde, reti, tessuti'},
+  {n:'23', l:'Fili per uso tessile'},
+  {n:'24', l:'Tessuti, biancheria'},
+  {n:'25', l:'Abbigliamento, calzature'},
+  {n:'26', l:'Merletti, nastri'},
+  {n:'27', l:'Tappeti, rivestimenti'},
+  {n:'28', l:'Giochi, giocattoli'},
+  {n:'29', l:'Carni, pesce, latticini'},
+  {n:'30', l:'Caffè, farina, pasticceria'},
+  {n:'31', l:'Cereali, frutta fresca'},
+  {n:'32', l:'Birre, acque, succhi'},
+  {n:'33', l:'Bevande alcoliche'},
+  {n:'34', l:'Tabacco'},
+  {n:'35', l:'Pubblicità, gestione aziendale'},
+  {n:'36', l:'Finanza, assicurazioni'},
+  {n:'37', l:'Costruzioni, riparazioni'},
+  {n:'38', l:'Telecomunicazioni'},
+  {n:'39', l:'Trasporti, viaggi'},
+  {n:'40', l:'Trattamento materiali'},
+  {n:'41', l:'Istruzione, intrattenimento'},
+  {n:'42', l:'Servizi scientifici, IT'},
+  {n:'43', l:'Ristorazione, alloggio'},
+  {n:'44', l:'Servizi medici, veterinari'},
+  {n:'45', l:'Servizi legali, sicurezza'},
+];
+
+const _niceSelected = { gen: new Set(), sr: new Set() };
+
+function buildNicePicker(id) {
+  const grid = document.getElementById(`nice-grid-${id}`);
+  if (grid.children.length > 0) return; // already built
+  grid.innerHTML = NICE_CLASSES.map(c =>
+    `<span class="nice-chip" data-n="${c.n}" data-id="${id}" onclick="toggleNiceChip(this,'${id}')" title="${c.l}"><strong>${c.n}</strong> ${c.l}</span>`
+  ).join('');
+}
+
+function toggleNice(id) {
+  buildNicePicker(id);
+  const grid = document.getElementById(`nice-grid-${id}`);
+  const btn  = document.querySelector(`#nice-wrap-${id} .nice-toggle`);
+  const open = grid.style.display === 'flex';
+  grid.style.display = open ? 'none' : 'flex';
+  btn.classList.toggle('open', !open);
+}
+
+function toggleNiceChip(el, id) {
+  const n = el.dataset.n;
+  if (_niceSelected[id].has(n)) { _niceSelected[id].delete(n); el.classList.remove('on'); }
+  else { _niceSelected[id].add(n); el.classList.add('on'); }
+  updateNiceSummary(id);
+}
+
+function updateNiceSummary(id) {
+  const sel = _niceSelected[id];
+  const sum = document.getElementById(`nice-summary-${id}`);
+  sum.textContent = sel.size === 0 ? 'Tutte le classi' : `Classi selezionate: ${[...sel].sort((a,b)=>+a-+b).join(', ')}`;
+}
+
+function getSelectedNice(id) {
+  return _niceSelected[id].size > 0 ? [..._niceSelected[id]].map(Number) : null;
+}
+
+// ── Brand data store ──────────────────────────────────────
+let allBrands = [];
+
+// ── Main run ──────────────────────────────────────────────
+async function run() {
+  const desc = document.getElementById('desc').value.trim();
+  const sect = document.getElementById('sect').value;
+  const mkt  = document.getElementById('mkt').value;
+  if (!desc) { alert('Descrivi il tuo business!'); return; }
+
+  const btn = document.getElementById('gobtn');
+  btn.disabled = true;
+  document.getElementById('results-wrap').style.display = 'none';
+  document.getElementById('track-creative').style.display = 'none';
+  document.getElementById('track-safe').style.display = 'none';
+  document.getElementById('selection-wrap').style.display = 'none';
+  document.getElementById('comparison-wrap').style.display = 'none';
+  document.getElementById('grid-creative').innerHTML = '';
+  document.getElementById('grid-safe').innerHTML = '';
+  allBrands = [];
+
+  try {
+    sp(10, 'Analisi brief e generazione nomi...');
+    const genRes = await fetch(`${getBase()}/brands/generate`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ description:desc, sector:sect, market:mkt, styles:gstyles()||'evocativo', count:parseInt(gcount()) })
+    });
+    if (!genRes.ok) throw new Error(`Generazione AI fallita (${genRes.status}): ${(await genRes.text()).slice(0,200)}`);
+    const { brands } = await genRes.json();
+    if (!brands?.length) throw new Error('Nessun nome generato');
+    allBrands = brands;
+
+    sp(45, `Screening EUIPO per ${brands.length} nomi...`);
+    renderSkeletons(brands, sect);
+
+    await Promise.all(brands.map(async (b, i) => {
+      try {
+        const niceOverride = getSelectedNice('gen');
+        const euipoResult = await searchEuipo(b.name, niceOverride || b.nice_classes?.filter(n=>!isNaN(n)).map(Number));
+        fillCard(i, b, euipoResult, sect);
+      } catch(e) { fillError(i, b.name, e.message); }
+    }));
+
+    sp(100, 'Completato ✓', false);
+    buildSelection(brands);
+    setTimeout(cp, 1500);
+
+  } catch(e) {
+    cp();
+    document.getElementById('results-wrap').style.display = 'block';
+    document.getElementById('grid-creative').innerHTML = `<div class="errbox card"><strong>Errore:</strong> ${e.message}</div>`;
+    document.getElementById('track-creative').style.display = 'block';
+  }
+  btn.disabled = false;
+}
+
+// ── Skeleton render ───────────────────────────────────────
+function renderSkeletons(brands, sect) {
+  document.getElementById('results-wrap').style.display = 'block';
+  const creative = brands.filter(b => b.track === 'creative');
+  const safe     = brands.filter(b => b.track !== 'creative');
+
+  if (creative.length) {
+    document.getElementById('track-creative').style.display = 'block';
+    document.getElementById('grid-creative').innerHTML = creative.map((b,i) => skeletonCard(brands.indexOf(b), b)).join('');
+  }
+  if (safe.length) {
+    document.getElementById('track-safe').style.display = 'block';
+    document.getElementById('grid-safe').innerHTML = safe.map((b,i) => skeletonCard(brands.indexOf(b), b)).join('');
+  }
+}
+
+function skeletonCard(i, b) {
+  return `<div class="card" id="card${i}">
+    <div class="card-head">
+      <div>
+        <div class="bname">${b.name}</div>
+        <div class="btagline">"${b.tagline||''}"</div>
+      </div>
+      <div class="badges"><span class="badge loading" id="bd${i}"><div class="dot"></div>VERIFICA...</span></div>
+    </div>
+    <div id="card-body${i}" style="color:var(--muted);font-size:12px">Caricamento...</div>
+  </div>`;
+}
+
+// ── Risk Score 0–100 ──────────────────────────────────────
+function calcRiskScore(b, euipoResults) {
+  const active  = euipoResults.filter(t => isActive(t.status||''));
+  const similar = euipoResults.filter(t => !isActive(t.status||''));
+
+  const riskMap  = { basso:0, medio:1, alto:2, '':1 };
+  const br = riskMap[(b.branding_risk||'').toLowerCase()] ?? 1;
+  const rr = riskMap[(b.registration_risk||'').toLowerCase()] ?? 1;
+
+  let score = 0;
+  const breakdown = [];
+
+  const brandPts = [0, 12, 20][br];
+  score += brandPts;
+  if (brandPts > 0) breakdown.push(`Branding AI: +${brandPts}`);
+
+  const regPts = [0, 15, 25][rr];
+  score += regPts;
+  if (regPts > 0) breakdown.push(`Registrazione AI: +${regPts}`);
+
+  if (active.length > 0) {
+    const euPts = active.length === 1 ? 25 : active.length === 2 ? 32 : 40;
+    score += euPts;
+    breakdown.push(`Marchi EUIPO attivi (${active.length}): +${euPts}`);
+  }
+
+  if (similar.length > 0) {
+    const simPts = Math.min(similar.length * 3, 10);
+    score += simPts;
+    breakdown.push(`Marchi EUIPO simili (${similar.length}): +${simPts}`);
+  }
+
+  if (euipoResults.length === 0) {
+    score = Math.max(0, score - 5);
+    breakdown.push('Nessun risultato EUIPO: −5');
+  }
+
+  score = Math.min(100, Math.max(0, Math.round(score)));
+  const zone = score <= 30 ? 'low' : score <= 60 ? 'medium' : 'high';
+  const verdicts = {
+    low:    'Rischio contenuto — prosegui con verifica formale',
+    medium: 'Rischio moderato — approfondire prima di procedere',
+    high:   'Rischio elevato — sconsigliato senza consulenza IP',
+  };
+  return { score, zone, verdict: verdicts[zone], breakdown };
+}
+
+function riskScoreHtml(rs) {
+  return `<div class="risk-score-wrap rs-${rs.zone}">
+    <div class="rs-left">
+      <div class="rs-number">${rs.score}</div>
+      <div class="rs-label">/ 100</div>
+    </div>
+    <div class="rs-right">
+      <div class="rs-bar-track"><div class="rs-bar-fill" style="width:${rs.score}%"></div></div>
+      <div class="rs-verdict">${rs.verdict}</div>
+      <div class="rs-breakdown">${rs.breakdown.join(' · ')}</div>
+    </div>
+  </div>`;
+}
+
+// ── Fill card ─────────────────────────────────────────────
+function fillCard(i, b, euipoResult, sect) {
+  const results = euipoResult?.results || [];
+  const total   = euipoResult?.total ?? results.length;
+  const directCount   = euipoResult?.direct_count ?? results.filter(r => (r.similarity_score||100) >= 85).length;
+  const phoneticCount = euipoResult?.phonetic_count ?? 0;
+  const active  = results.filter(t => isActive(t.status||''));
+
+  // Compute & store risk score
+  const rs = calcRiskScore(b, results);
+  allBrands[i]._riskScore = rs;
+  allBrands[i].euipoResults = euipoResult;
+
+  // Update score in selection grid
+  const selEl = document.getElementById(`sel${i}`);
+  if (selEl) {
+    const scoreSpan = selEl.querySelector('span[style*="Georgia"]');
+    const scoreHtml = `<span style="font-size:11px;font-weight:700;font-family:'Georgia',serif;color:${rs.zone==='low'?'#1a6b3a':rs.zone==='medium'?'#c8800a':'#8b1a1a'}">${rs.score}</span>`;
+    if (scoreSpan) scoreSpan.outerHTML = scoreHtml;
+    else selEl.querySelector('.sel-badges')?.insertAdjacentHTML('beforeend', scoreHtml);
+  }
+
+  // Badge EUIPO — considera solo direct per conflitto
+  const badge = document.getElementById(`bd${i}`);
+  const activeDirect = active.filter(t => (t.similarity_score||100) >= 85);
+  if (total === 0) { badge.className='badge clear'; badge.innerHTML='<div class="dot"></div>LIBERO SU EUIPO'; }
+  else if (activeDirect.length > 0) { badge.className='badge conflict'; badge.innerHTML=`<div class="dot"></div>${activeDirect.length} CONFLITTO${activeDirect.length>1?'I':''}`; }
+  else if (directCount > 0) { badge.className='badge similar'; badge.innerHTML=`<div class="dot"></div>${directCount} SIMILE${directCount>1?'I':''}`; }
+  else { badge.className='badge clear'; badge.innerHTML=`<div class="dot"></div>SOLO FONETICI (${phoneticCount})`; }
+
+  const esearchUrl = `https://euipo.europa.eu/eSearch/#basic/1+1+1+1/${encodeURIComponent(b.name)}`;
+  const wsId = `ws_${i}`;
+
+  // Risk chips
+  const riskChip = (type, level, note) => {
+    const l = (level||'').toLowerCase();
+    return `<div class="risk-chip risk-${l}" title="${note||''}">
+      <div class="risk-dot"></div>
+      <span><strong>${type}:</strong> ${l||'?'}</span>
+    </div>`;
+  };
+
+  // Strengths & weaknesses
+  const swHtml = `<div class="sw-grid">
+    <div>
+      <label>Punti di forza</label>
+      <ul class="sw-list">${(b.strengths||[]).map(s=>`<li>${s}</li>`).join('')}</ul>
+    </div>
+    <div>
+      <label>Criticità</label>
+      <ul class="sw-list w">${(b.weaknesses||[]).map(w=>`<li>${w}</li>`).join('')}</ul>
+    </div>
+  </div>`;
+
+  // Variants
+  const variantsHtml = b.variants?.length ? `
+    <div class="variants-row">
+      <span class="variants-label">Varianti</span>
+      ${b.variants.map(v=>`<span class="variant-chip">${v}</span>`).join('')}
+    </div>` : '';
+
+  // EUIPO hits
+  let euipoHtml = '';
+  if (results.length === 0) {
+    euipoHtml = `<div class="clear-msg">Nessun marchio con questo nome trovato su EUIPO.</div>`;
+  } else {
+    const direct   = results.filter(r => (r.similarity_score||100) >= 85).slice(0, 4);
+    const phonetic = results.filter(r => (r.similarity_score||100) < 85).slice(0, 3);
+
+    const renderHit = (tm) => {
+      const sm = STATUS_MAP[tm.status||''] || {l:tm.status||'?',c:'p'};
+      const cls = (tm.niceClasses||[]).join(', ');
+      const score = tm.similarity_score;
+      const scoreHtml = (score != null && score < 100)
+        ? `<span style="font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px;background:${score>=85?'var(--amber-bg)':'#e8f4ff'};color:${score>=85?'var(--amber)':'#2563eb'};margin-left:6px">~${score}%</span>`
+        : '';
+      return `<div class="hit">
+        <div class="hit-name">${tm.name||'—'}${scoreHtml}</div>
+        <div class="hit-status ${sm.c}">${sm.l}</div>
+        <div class="hit-meta">
+          ${tm.applicant?`<strong>${tm.applicant}${tm.applicantCountry?` (${tm.applicantCountry})`:''}</strong>`:''}
+          ${tm.applicationNumber?` · N° ${tm.applicationNumber}`:''}
+          ${tm.registrationDate||tm.applicationDate?` · ${tm.registrationDate||tm.applicationDate}`:''}
+          ${cls?`<br>Classi NICE: ${cls}`:''}
+        </div>
+      </div>`;
+    };
+
+    euipoHtml = `<div class="hits">`;
+    if (direct.length > 0) {
+      euipoHtml += direct.map(renderHit).join('');
+      if ((euipoResult?.direct_count||0) > 4)
+        euipoHtml += `<div style="font-size:11px;color:var(--muted);padding:4px 0">+${(euipoResult.direct_count)-4} altri match diretti su eSearch Plus</div>`;
+    }
+    if (phonetic.length > 0) {
+      euipoHtml += `<div style="font-size:10px;font-weight:700;letter-spacing:1px;color:#2563eb;padding:8px 0 4px;text-transform:uppercase">Simili fonetici</div>`;
+      euipoHtml += phonetic.map(renderHit).join('');
+    }
+    euipoHtml += `</div>`;
+  }
+
+  // Web search block (only for free names)
+  const wsHtml = total === 0 ? `
+    <div class="wsbox" style="margin-top:12px">
+      <div class="ws-head"><span class="ws-label">Ricerca web</span></div>
+      <div class="ws-body" id="${wsId}"><div class="ws-loading"><div class="ws-spinner"></div>In attesa...</div></div>
+    </div>` : '';
+
+  document.getElementById(`card-body${i}`).innerHTML = `
+    ${riskScoreHtml(rs)}
+    <div class="risk-row">
+      ${riskChip('Branding', b.branding_risk, b.branding_risk_note)}
+      ${riskChip('Registrazione', b.registration_risk, b.registration_risk_note)}
+    </div>
+    ${b.territory ? `<div class="territory-tag">↳ ${b.territory}</div>` : ''}
+    ${b.tone_of_voice ? `<div class="tov">Tone of voice: <em>${b.tone_of_voice}</em></div>` : ''}
+    <div class="rationale">${b.rationale||''}</div>
+    ${swHtml}
+    ${variantsHtml}
+    <div class="eubox">
+      <div class="eut">EUIPO — ${total} marchi trovati</div>
+      ${euipoHtml}
+      ${wsHtml}
+      <a class="elink" href="${esearchUrl}" target="_blank">Apri su eSearch Plus ↗</a>
+    </div>`;
+
+  if (total === 0) webSearchBrand(b.name, sect||'generale', wsId, i);
+}
+
+function fillError(i, name, msg) {
+  document.getElementById(`bd${i}`).className='badge err';
+  document.getElementById(`bd${i}`).innerHTML='<div class="dot"></div>ERRORE';
+  document.getElementById(`card-body${i}`).innerHTML=`<div style="color:var(--muted);font-size:12px">${msg}</div>`;
+}
+
+// ── Selection & Comparison ────────────────────────────────
+function buildSelection(brands) {
+  const grid = document.getElementById('sel-grid');
+  grid.innerHTML = brands.map((b, i) => {
+    const rs = b._riskScore;
+    const scoreHtml = rs ? `<span style="font-size:11px;font-weight:700;font-family:'Georgia',serif;color:${rs.zone==='low'?'#1a6b3a':rs.zone==='medium'?'#c8800a':'#8b1a1a'}">${rs.score}</span>` : '';
+    return `
+    <div class="sel-item" id="sel${i}" onclick="toggleSel(${i})">
+      <div class="sel-check" id="selcheck${i}"></div>
+      <span class="sel-name">${b.name}</span>
+      <div class="sel-badges">
+        <span class="sel-track ${b.track||'safe'}">${b.track==='creative'?'Creativo':'Safe'}</span>
+        ${scoreHtml}
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('selection-wrap').style.display = 'block';
+  document.getElementById('pdf-btn').disabled = false;
+}
+
+const selectedIds = new Set();
+function toggleSel(i) {
+  const el = document.getElementById(`sel${i}`);
+  el.classList.toggle('selected');
+  selectedIds.has(i) ? selectedIds.delete(i) : selectedIds.add(i);
+  document.getElementById('compare-btn').disabled = selectedIds.size < 2;
+}
+
+async function exportPdf() {
+  const btn = document.getElementById('pdf-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generazione...';
+  try {
+    const briefEl = {
+      description: document.getElementById('desc')?.value || '',
+      sector:      document.getElementById('sector')?.value || '',
+      market:      document.getElementById('market')?.value || '',
+      styles:      document.getElementById('styles')?.value || '',
+    };
+    // collect webSearch results stored on brands
+    const brandsPayload = allBrands.map(b => ({
+      ...b,
+      _riskScore:   b._riskScore   || null,
+      euipoResults: b.euipoResults || {},
+      webSearch:    b.webSearch    || null,
+    }));
+    const r = await fetch(`${getBase()}/brands/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ brief: briefEl, brands: brandsPayload }),
+    });
+    if (!r.ok) throw new Error(`Report error ${r.status}`);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'brandforge-report.pdf';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch(e) {
+    alert('Errore generazione PDF: ' + e.message);
+  }
+  btn.disabled = false;
+  btn.textContent = '⬇ Esporta Report PDF';
+}
+
+function showComparison() {
+  if (selectedIds.size < 2) return;
+  const selected = [...selectedIds].map(i => allBrands[i]);
+  const cols = selected.length;
+  const colW = `${Math.floor(100/cols)}%`;
+
+  // Header row
+  let rows = `<div class="cmp-row" style="grid-template-columns: 120px ${selected.map(()=>colW).join(' ')}">
+    <div class="cmp-cell header"></div>
+    ${selected.map(b=>`<div class="cmp-cell header"><div class="cmp-name">${b.name}</div></div>`).join('')}
+  </div>`;
+
+  const fields = [
+    ['Track',          b => b.track==='creative'?'Creativo':'Safe'],
+    ['Tone of voice',  b => b.tone_of_voice||'—'],
+    ['Territorio',     b => b.territory||'—'],
+    ['Rischio brand',  b => (b.branding_risk||'?').charAt(0).toUpperCase()+(b.branding_risk||'').slice(1)],
+    ['Rischio reg.',   b => (b.registration_risk||'?').charAt(0).toUpperCase()+(b.registration_risk||'').slice(1)],
+    ['Classi NICE',    b => (b.nice_classes||[]).join(', ')||'—'],
+    ['Varianti',       b => (b.variants||[]).join(', ')||'—'],
+  ];
+
+  fields.forEach(([label, fn]) => {
+    rows += `<div class="cmp-row" style="grid-template-columns: 120px ${selected.map(()=>colW).join(' ')}">
+      <div class="cmp-cell" style="font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);background:var(--bg2)">${label}</div>
+      ${selected.map(b=>`<div class="cmp-cell">${fn(b)}</div>`).join('')}
+    </div>`;
+  });
+
+  document.getElementById('cmp-grid').innerHTML = rows;
+  document.getElementById('comparison-wrap').style.display = 'block';
+  document.getElementById('comparison-wrap').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// ── Search module ─────────────────────────────────────────
+let _srData = {}; // stores last search data for PDF
+
+async function runSearch() {
+  const raw    = document.getElementById('search-input').value.trim();
+  const sector = document.getElementById('search-sector')?.value.trim() || 'generale';
+  const market = document.getElementById('search-market')?.value || 'Europa';
+  if (!raw) { alert('Inserisci un nome!'); return; }
+  const btn = document.getElementById('search-btn');
+  btn.disabled = true;
+
+  const resDiv = document.getElementById('search-result');
+  resDiv.style.display = 'block';
+  document.getElementById('sr-name').textContent = raw;
+  document.getElementById('sr-badge').className = 'badge loading';
+  document.getElementById('sr-badge').innerHTML = '<div class="dot"></div>VERIFICA...';
+  document.getElementById('sr-eut').textContent = 'EUIPO — caricamento...';
+  document.getElementById('sr-euipo').innerHTML = '';
+  document.getElementById('sr-risk').innerHTML = '';
+  document.getElementById('sr-wsbox').style.display = 'none';
+  document.getElementById('sr-pdf-btn').style.display = 'none';
+  document.getElementById('sr-link').href = `https://euipo.europa.eu/eSearch/#basic/1+1+1+1/${encodeURIComponent(raw)}`;
+
+  _srData = { name: raw, sector, market };
+
+  try {
+    const result = await searchEuipo(raw, getSelectedNice('sr'));
+    const results     = result?.results || [];
+    const total       = result?.total ?? results.length;
+    const directCount = result?.direct_count ?? results.filter(r=>(r.similarity_score||100)>=85).length;
+    const phoneticCount = result?.phonetic_count ?? 0;
+    const active       = results.filter(t => isActive(t.status||''));
+    const activeDirect = active.filter(t => (t.similarity_score||100) >= 85);
+
+    // Badge
+    const badge = document.getElementById('sr-badge');
+    if (total === 0) { badge.className='badge clear'; badge.innerHTML='<div class="dot"></div>LIBERO SU EUIPO'; }
+    else if (activeDirect.length > 0) { badge.className='badge conflict'; badge.innerHTML=`<div class="dot"></div>${activeDirect.length} CONFLITTO${activeDirect.length>1?'I':''}`; }
+    else if (directCount > 0) { badge.className='badge similar'; badge.innerHTML=`<div class="dot"></div>${directCount} SIMILE${directCount>1?'I':''}`; }
+    else { badge.className='badge clear'; badge.innerHTML=`<div class="dot"></div>SOLO FONETICI (${phoneticCount})`; }
+
+    document.getElementById('sr-eut').textContent = `EUIPO — ${directCount} diretti · ${phoneticCount} fonetici`;
+
+    // Risk Score
+    const fakeBrand = { branding_risk: '', registration_risk: '' };
+    const rs = calcRiskScore(fakeBrand, results);
+    _srData.euipoResults = result;
+    _srData.riskScore = rs;
+    document.getElementById('sr-risk').innerHTML = riskScoreHtml(rs);
+
+    // EUIPO hits
+    let h = '';
+    if (results.length === 0) {
+      h = `<div class="clear-msg">Nessun marchio con questo nome trovato su EUIPO.</div>`;
+    } else {
+      const direct   = results.filter(r => (r.similarity_score||100) >= 85).slice(0, 5);
+      const phonetic = results.filter(r => (r.similarity_score||100) < 85).slice(0, 3);
+      const renderHit = (tm) => {
+        const sm = STATUS_MAP[tm.status||''] || {l:tm.status||'?',c:'p'};
+        const cls = (tm.niceClasses||[]).join(', ');
+        const score = tm.similarity_score;
+        const scoreHtml = (score != null && score < 100)
+          ? `<span style="font-size:10px;font-weight:600;padding:2px 6px;border-radius:3px;background:${score>=85?'var(--amber-bg)':'#e8f4ff'};color:${score>=85?'var(--amber)':'#2563eb'};margin-left:6px">~${score}%</span>`
+          : '';
+        return `<div class="hit">
+          <div class="hit-name">${tm.name||'—'}${scoreHtml}</div>
+          <div class="hit-status ${sm.c}">${sm.l}</div>
+          <div class="hit-meta">
+            ${tm.applicant?`<strong>${tm.applicant}${tm.applicantCountry?` (${tm.applicantCountry})`:''}</strong>`:''}
+            ${tm.applicationNumber?` · N° ${tm.applicationNumber}`:''}
+            ${tm.registrationDate||tm.applicationDate?` · ${tm.registrationDate||tm.applicationDate}`:''}
+            ${cls?`<br>Classi NICE: ${cls}`:''}
+          </div>
+        </div>`;
+      };
+      h = `<div class="hits">`;
+      if (direct.length > 0) {
+        h += direct.map(renderHit).join('');
+        if (directCount > 5) h += `<div style="font-size:11px;color:var(--muted);padding:4px 0">+${directCount-5} altri match diretti su eSearch Plus</div>`;
+      }
+      if (phonetic.length > 0) {
+        h += `<div style="font-size:10px;font-weight:700;letter-spacing:1px;color:#2563eb;padding:8px 0 4px;text-transform:uppercase">Simili fonetici</div>`;
+        h += phonetic.map(renderHit).join('');
+      }
+      h += `</div>`;
+    }
+    document.getElementById('sr-euipo').innerHTML = h;
+
+    // Web search (sempre, non solo se libero)
+    document.getElementById('sr-wsbox').style.display = 'block';
+    webSearchBrand(raw, sector, 'sr-ws', null, (wsData) => {
+      _srData.webSearch = wsData;
+    });
+
+    // PDF button
+    document.getElementById('sr-pdf-btn').style.display = 'inline-flex';
+
+  } catch(e) {
+    document.getElementById('sr-badge').className='badge err';
+    document.getElementById('sr-badge').innerHTML='<div class="dot"></div>ERRORE';
+    document.getElementById('sr-euipo').innerHTML=`<div style="color:var(--muted);font-size:12px">${e.message}</div>`;
+  }
+  btn.disabled = false;
+}
+
+async function exportSinglePdf() {
+  const btn = document.getElementById('sr-pdf-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generazione...';
+  try {
+    const brandObj = {
+      name:              _srData.name,
+      tagline:           '',
+      track:             'safe',
+      rationale:         '',
+      branding_risk:     '',
+      registration_risk: '',
+      _riskScore:        _srData.riskScore || null,
+      euipoResults:      _srData.euipoResults || {},
+      webSearch:         _srData.webSearch || null,
+    };
+    const r = await fetch(`${getBase()}/brands/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        brief: { description: _srData.name, sector: _srData.sector, market: _srData.market || '—', styles: '—' },
+        brands: [brandObj],
+      }),
+    });
+    if (!r.ok) throw new Error(`Report error ${r.status}`);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `brandforge-${_srData.name.toLowerCase().replace(/\s+/g,'-')}.pdf`;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch(e) {
+    alert('Errore generazione PDF: ' + e.message);
+  }
+  btn.disabled = false;
+  btn.textContent = '⬇ Esporta Report PDF';
+}
+
+window.addEventListener('load', () => setTimeout(testHealth, 600));
+</script>
+</body>
+</html>
