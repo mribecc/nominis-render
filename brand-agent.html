@@ -34,6 +34,10 @@ h1 em { font-style:italic; color:var(--text2); }
 .backend-bar { display:flex; align-items:center; gap:10px; padding:11px 16px; border:1px solid var(--border); background:var(--bg2); margin-bottom:36px; }
 .bdot { width:6px; height:6px; border-radius:50%; background:var(--border2); flex-shrink:0; transition:background 0.3s; }
 .bdot.ok { background:#1a6b3a; }
+.model-badge { font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; padding:3px 8px; border:1px solid var(--border); color:var(--muted); white-space:nowrap; cursor:pointer; transition:opacity 0.15s; }
+.model-badge:hover { opacity:0.75; }
+.model-badge.sonnet { border-color:#7c3aed33; color:#7c3aed; background:#7c3aed0d; }
+.model-badge.haiku  { border-color:#d97706; color:#d97706; background:#fef3c7; }
 .backend-bar input { border:none; background:transparent; flex:1; font-size:13px; padding:0; outline:none; color:var(--text2); font-family:'Inter',sans-serif; }
 .test-btn { background:transparent; border:1px solid var(--border); color:var(--muted); font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase; padding:5px 11px; cursor:pointer; font-family:'Inter',sans-serif; transition:all 0.12s; white-space:nowrap; }
 .test-btn:hover { border-color:var(--text2); color:var(--text); }
@@ -174,6 +178,45 @@ textarea { min-height:90px; resize:vertical; line-height:1.6; }
 .nice-chip.on { background:var(--text); color:var(--bg); border-color:var(--text); }
 .nice-selected-summary { font-size:11px; color:var(--muted); margin-top:6px; min-height:16px; }
 
+/* ── DOMAIN & SOCIAL ── */
+.ds-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+.ds-box { border:1px solid var(--border); background:var(--bg2); }
+.ds-head { padding:8px 12px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:7px; }
+.ds-icon { font-size:14px; }
+.ds-title { font-size:10px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+.ds-body { padding:10px 12px; display:flex; flex-direction:column; gap:5px; }
+.domain-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.domain-name { font-size:12px; font-weight:600; color:var(--text); font-family:'Courier New',monospace; }
+.domain-badge { font-size:9px; font-weight:700; letter-spacing:1px; padding:2px 7px; text-transform:uppercase; }
+.domain-badge.ok  { background:var(--green-bg); color:var(--green); border:1px solid var(--green-border); }
+.domain-badge.no  { background:var(--red-bg); color:var(--red); border:1px solid #e8b8b8; }
+.domain-badge.unk { background:var(--bg3); color:var(--muted); border:1px solid var(--border); }
+.social-row { display:flex; flex-direction:column; gap:4px; }
+.social-platform { display:flex; align-items:center; gap:8px; }
+.social-name { font-size:11px; font-weight:600; color:var(--muted); width:80px; flex-shrink:0; }
+.social-handle { font-size:12px; color:var(--text); }
+.social-handle a { color:inherit; text-decoration:none; border-bottom:1px solid var(--border); }
+.social-handle a:hover { border-color:var(--text); }
+.social-verdict.ok   { color:var(--green); }
+.social-verdict.warn { color:var(--amber); }
+.social-verdict.risk { color:var(--red); }
+.social-verdict.info { color:var(--muted); }
+.ds-loading { padding:12px; font-size:12px; color:var(--muted); display:flex; align-items:center; gap:8px; }
+@media(max-width:600px) { .ds-grid { grid-template-columns:1fr; } }
+
+/* ── PARERE ── */
+.parere-box { margin-top:14px; border:1px solid #d4a853; background:#fffbf0; padding:16px 18px; }
+.parere-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.parere-icon { font-size:15px; }
+.parere-title { font-size:10px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:#92640a; }
+.parere-verdict { display:inline-block; font-size:10px; font-weight:700; letter-spacing:1px; padding:2px 8px; text-transform:uppercase; margin-left:auto; }
+.parere-verdict.ok   { background:#dcfce7; color:#166534; border:1px solid #bbf7d0; }
+.parere-verdict.warn { background:#fef9c3; color:#854d0e; border:1px solid #fde68a; }
+.parere-verdict.risk { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+.parere-text { font-size:13px; line-height:1.6; color:var(--text); margin-bottom:10px; }
+.parere-disclaimer { font-size:10px; color:var(--muted); font-style:italic; border-top:1px solid #e8d5a3; padding-top:8px; margin-top:4px; }
+.parere-loading { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); padding:8px 0; }
+
 /* ── PDF BUTTON ── */
 .pdf-btn { display:inline-flex; align-items:center; gap:7px; margin-top:16px; padding:10px 20px; background:var(--text); color:var(--bg); font-size:12px; font-weight:600; letter-spacing:1px; cursor:pointer; border:none; text-transform:uppercase; transition:opacity 0.15s; }
 .pdf-btn:hover { opacity:0.8; }
@@ -285,6 +328,7 @@ textarea { min-height:90px; resize:vertical; line-height:1.6; }
 <div class="backend-bar">
   <div class="bdot" id="bdot"></div>
   <input type="text" id="backend-url" value="" placeholder="URL backend (lascia vuoto — usa localhost)">
+  <span id="model-badge" class="model-badge sonnet" title="Clicca per cambiare modello AI" onclick="toggleModel()">✦ Sonnet</span>
   <button class="test-btn" onclick="testHealth()">Testa connessione</button>
 </div>
 
@@ -457,9 +501,12 @@ textarea { min-height:90px; resize:vertical; line-height:1.6; }
             <div class="ws-body" id="sr-ws"></div>
           </div>
         </div>
+        <div id="sr-ds" style="display:none"></div>
+        <div id="sr-parere-box" style="display:none"></div>
         <div style="display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap">
           <a class="elink" id="sr-link" href="#" target="_blank">Apri su eSearch Plus EUIPO ↗</a>
-          <button class="pdf-btn" id="sr-pdf-btn" onclick="exportSinglePdf()" style="display:none;margin-top:0">⬇ Esporta Report PDF</button>
+          <button class="pdf-btn" id="sr-parere-btn" onclick="generaParere()" style="display:none;margin-top:0">⚖ Genera parere</button>
+          <button class="pdf-btn" id="sr-pdf-btn" onclick="exportSinglePdf()" style="display:none;margin-top:0">⬇ Esporta PDF</button>
         </div>
       </div>
     </div>
@@ -497,9 +544,43 @@ function switchMode(name) {
   document.querySelectorAll('.mtab')[name==='generate'?0:1].classList.add('active');
 }
 
+async function toggleModel() {
+  const badge = document.getElementById('model-badge');
+  const current = badge.classList.contains('haiku') ? 'haiku' : 'sonnet';
+  const next = current === 'sonnet' ? 'haiku' : 'sonnet';
+  badge.style.opacity = '0.4';
+  try {
+    const r = await fetch(`${getBase()}/ai-model`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ model: next })
+    });
+    if (!r.ok) throw new Error();
+    const d = await r.json();
+    badge.textContent = d.ai_model_short === 'haiku' ? '⚡ Haiku' : '✦ Sonnet';
+    badge.className = 'model-badge ' + d.ai_model_short;
+    badge.title = `Modello: ${d.ai_model} — clicca per cambiare`;
+  } catch {
+    badge.title = 'Errore cambio modello';
+  }
+  badge.style.opacity = '';
+}
+
 async function testHealth() {
-  const dot=document.getElementById('bdot'); dot.className='bdot';
-  try { const r=await fetch(`${getBase()}/health`); dot.className=r.ok?'bdot ok':'bdot'; } catch { dot.className='bdot'; }
+  const dot = document.getElementById('bdot'); dot.className = 'bdot';
+  try {
+    const r = await fetch(`${getBase()}/health`);
+    dot.className = r.ok ? 'bdot ok' : 'bdot';
+    if (r.ok) {
+      const d = await r.json();
+      const badge = document.getElementById('model-badge');
+      if (badge && d.ai_model_short) {
+        badge.textContent = d.ai_model_short === 'haiku' ? '⚡ Haiku' : '✦ Sonnet';
+        badge.title = d.ai_model;
+        badge.className = 'model-badge ' + (d.ai_model_short === 'haiku' ? 'haiku' : 'sonnet');
+      }
+    }
+  } catch { dot.className = 'bdot'; }
 }
 
 // ── Status map ────────────────────────────────────────────
@@ -629,6 +710,85 @@ function updateNiceSummary(id) {
 
 function getSelectedNice(id) {
   return _niceSelected[id].size > 0 ? [..._niceSelected[id]].map(Number) : null;
+}
+
+// ── Domain & Social check ─────────────────────────────────
+async function checkDomains(name, containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return null;
+  el.innerHTML = `<div class="ds-loading"><div class="ws-spinner"></div>Verifica domini...</div>`;
+  try {
+    const r = await fetch(`${getBase()}/domain-check`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ name })
+    });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    el.innerHTML = `<div class="ds-body">${
+      (d.domains || []).map(dm => `
+        <div class="domain-row">
+          <span class="domain-name">${dm.domain}</span>
+          <span class="domain-badge ${dm.available === true ? 'ok' : dm.available === false ? 'no' : 'unk'}">
+            ${dm.available === true ? '✓ libero' : dm.available === false ? '✗ occupato' : '?'}
+          </span>
+        </div>`).join('')
+    }</div>`;
+    return d;
+  } catch(e) {
+    el.innerHTML = `<div class="ds-loading" style="color:var(--muted)">Verifica non disponibile</div>`;
+    return null;
+  }
+}
+
+async function checkSocial(name, sector, containerId) {
+  const el = document.getElementById(containerId);
+  if (!el) return null;
+  el.innerHTML = `<div class="ds-loading"><div class="ws-spinner"></div>Ricerca profili social...</div>`;
+  try {
+    const r = await fetch(`${getBase()}/social-search`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ name, sector: sector || 'generale' })
+    });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    const ig = d.instagram || {};
+    const fb = d.facebook  || {};
+    const verdict = d.verdict || 'info';
+    el.innerHTML = `<div class="ds-body">
+      <div class="social-platform">
+        <span class="social-name">📷 Instagram</span>
+        <span class="social-handle">
+          ${ig.found && ig.url ? `<a href="${ig.url}" target="_blank">${ig.handle || ig.url}</a>` :
+            ig.found ? (ig.handle || 'Trovato') : `<span style="color:var(--green)">✓ Non trovato</span>`}
+        </span>
+      </div>
+      <div class="social-platform">
+        <span class="social-name">📘 Facebook</span>
+        <span class="social-handle">
+          ${fb.found && fb.url ? `<a href="${fb.url}" target="_blank">${fb.handle || fb.url}</a>` :
+            fb.found ? (fb.handle || 'Trovato') : `<span style="color:var(--green)">✓ Non trovato</span>`}
+        </span>
+      </div>
+      ${d.summary ? `<div class="social-verdict ${verdict}" style="font-size:11px;margin-top:4px">${d.summary}</div>` : ''}
+    </div>`;
+    return d;
+  } catch(e) {
+    el.innerHTML = `<div class="ds-loading" style="color:var(--muted)">Verifica non disponibile</div>`;
+    return null;
+  }
+}
+
+function domainSocialHtml(domainId, socialId) {
+  return `<div class="ds-grid">
+    <div class="ds-box">
+      <div class="ds-head"><span class="ds-icon">🌐</span><span class="ds-title">Domini</span></div>
+      <div id="${domainId}"><div class="ds-loading"><div class="ws-spinner"></div>Verifica domini...</div></div>
+    </div>
+    <div class="ds-box">
+      <div class="ds-head"><span class="ds-icon">📱</span><span class="ds-title">Profili Social</span></div>
+      <div id="${socialId}"><div class="ds-loading"><div class="ws-spinner"></div>Ricerca social...</div></div>
+    </div>
+  </div>`;
 }
 
 // ── Brand data store ──────────────────────────────────────
@@ -885,6 +1045,9 @@ function fillCard(i, b, euipoResult, sect) {
       <div class="ws-body" id="${wsId}"><div class="ws-loading"><div class="ws-spinner"></div>In attesa...</div></div>
     </div>` : '';
 
+  const domainId = `dom_${i}`;
+  const socialId = `soc_${i}`;
+
   document.getElementById(`card-body${i}`).innerHTML = `
     ${riskScoreHtml(rs)}
     <div class="risk-row">
@@ -901,9 +1064,12 @@ function fillCard(i, b, euipoResult, sect) {
       ${euipoHtml}
       ${wsHtml}
       <a class="elink" href="${esearchUrl}" target="_blank">Apri su eSearch Plus ↗</a>
-    </div>`;
+    </div>
+    ${domainSocialHtml(domainId, socialId)}`;
 
   if (total === 0) webSearchBrand(b.name, sect||'generale', wsId, i);
+  checkDomains(b.name, domainId);
+  checkSocial(b.name, sect||'generale', socialId);
 }
 
 function fillError(i, name, msg) {
@@ -1032,10 +1198,15 @@ async function runSearch() {
   document.getElementById('sr-euipo').innerHTML = '';
   document.getElementById('sr-risk').innerHTML = '';
   document.getElementById('sr-wsbox').style.display = 'none';
+  document.getElementById('sr-ds').style.display = 'none';
+  document.getElementById('sr-ds').innerHTML = '';
+  document.getElementById('sr-parere-box').style.display = 'none';
+  document.getElementById('sr-parere-box').innerHTML = '';
+  document.getElementById('sr-parere-btn').style.display = 'none';
   document.getElementById('sr-pdf-btn').style.display = 'none';
   document.getElementById('sr-link').href = `https://euipo.europa.eu/eSearch/#basic/1+1+1+1/${encodeURIComponent(raw)}`;
 
-  _srData = { name: raw, sector, market };
+  _srData = { name: raw, sector, market, nice_classes: getSelectedNice('sr') || [] };
 
   try {
     const result = await searchEuipo(raw, getSelectedNice('sr'));
@@ -1106,7 +1277,15 @@ async function runSearch() {
       _srData.webSearch = wsData;
     });
 
-    // PDF button
+    // Domini + Social
+    const srDs = document.getElementById('sr-ds');
+    srDs.style.display = 'block';
+    srDs.innerHTML = domainSocialHtml('sr-dom', 'sr-soc');
+    checkDomains(raw, 'sr-dom').then(d => { _srData.domains = d; });
+    checkSocial(raw, sector, 'sr-soc').then(s => { _srData.social = s; });
+
+    // PDF + Parere buttons
+    document.getElementById('sr-parere-btn').style.display = 'inline-flex';
     document.getElementById('sr-pdf-btn').style.display = 'inline-flex';
 
   } catch(e) {
@@ -1115,6 +1294,50 @@ async function runSearch() {
     document.getElementById('sr-euipo').innerHTML=`<div style="color:var(--muted);font-size:12px">${e.message}</div>`;
   }
   btn.disabled = false;
+}
+
+async function generaParere() {
+  const btn = document.getElementById('sr-parere-btn');
+  const box = document.getElementById('sr-parere-box');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analisi...';
+  box.style.display = 'block';
+  box.innerHTML = `<div class="parere-box"><div class="parere-loading"><div class="ws-spinner"></div>Elaborazione parere preliminare...</div></div>`;
+
+  try {
+    const r = await fetch(`${getBase()}/parere`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name:        _srData.name,
+        sector:      _srData.sector || 'generale',
+        market:      _srData.market || 'Europa',
+        euipo:       _srData.euipoResults || {},
+        web_search:  _srData.webSearch   || null,
+        domains:     _srData.domains     || null,
+        social:      _srData.social      || null,
+      })
+    });
+    if (!r.ok) throw new Error(`Errore ${r.status}`);
+    const d = await r.json();
+    _srData.parere = d;
+
+    const verdictLabel = { ok: 'Favorevole', warn: 'Cauto', risk: 'Critico' };
+    const v = d.verdict || 'warn';
+    box.innerHTML = `<div class="parere-box">
+      <div class="parere-head">
+        <span class="parere-icon">⚖</span>
+        <span class="parere-title">Parere preliminare</span>
+        <span class="parere-verdict ${v}">${verdictLabel[v] || v}</span>
+      </div>
+      <div class="parere-text">${d.parere || ''}</div>
+      <div class="parere-disclaimer">${d.disclaimer || 'Il presente parere è generato da un sistema AI a scopo informativo e non costituisce consulenza legale. Per una valutazione vincolante consultare un professionista in proprietà intellettuale.'}</div>
+    </div>`;
+  } catch(e) {
+    box.innerHTML = `<div class="parere-box"><div style="color:var(--muted);font-size:12px">Errore generazione parere: ${e.message}</div></div>`;
+  }
+  btn.disabled = false;
+  btn.textContent = '⚖ Genera parere';
 }
 
 async function exportSinglePdf() {
@@ -1129,9 +1352,11 @@ async function exportSinglePdf() {
       rationale:         '',
       branding_risk:     '',
       registration_risk: '',
+      nice_classes:      _srData.nice_classes || [],
       _riskScore:        _srData.riskScore || null,
       euipoResults:      _srData.euipoResults || {},
       webSearch:         _srData.webSearch || null,
+      parere:            _srData.parere || null,
     };
     const r = await fetch(`${getBase()}/brands/report`, {
       method: 'POST',
