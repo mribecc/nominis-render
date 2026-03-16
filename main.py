@@ -1,139 +1,35 @@
+
+import io
+import json
 import os
 import re
-import time
-import unicodedata
-from pathlib import Path
-from typing import Optional, List, Dict, Any
+import socket
+import asyncio
+from datetime import datetime as _dt
+from typing import Any, Dict, List, Optional, Union
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.responses import FileResponse, StreamingResponse
+from openai import OpenAI
+from pydantic import BaseModel
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+load_dotenv()
 
-# ---------------------------------------------------
-# PHONETIC SIMILARITY
-# ---------------------------------------------------
-def _normalize(s: str) -> str:
-    s = unicodedata.normalize("NFD", s.lower())
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"[^a-z]", "", s)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+if not OPENAI_API_KEY:
+    raise RuntimeError("OPENAI_API_KEY mancante. Inseriscila nel file .env")
 
-def _soundex(s: str) -> str:
-    s = _normalize(s)
-    if not s: return ""
-    table = str.maketrans("bfpvcgjkqsxzdtlmnr", "111122222222334556")
-    coded = s[0].upper() + s[1:].translate(table)
-    result = coded[0]
-    for c in coded[1:]:
-        if c != result[-1]: result += c
-    result = result.replace("0", "")
-    return (result + "000")[:4]
+client = OpenAI(api_key=OPENAI_API_KEY)
 
-def _levenshtein(a: str, b: str) -> int:
-    a, b = _normalize(a), _normalize(b)
-    if len(a) < len(b): a, b = b, a
-    if not b: return len(a)
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a):
-        curr = [i + 1]
-        for j, cb in enumerate(b):
-            curr.append(min(prev[j+1]+1, curr[j]+1, prev[j]+(ca!=cb)))
-        prev = curr
-    return prev[-1]
-
-def _phonetic_score(query: str, candidate: str) -> int:
-    q, c = _normalize(query), _normalize(candidate)
-    if not q or not c: return 0
-    if q == c: return 100
-    max_len = max(len(q), len(c))
-    lev = _levenshtein(q, c)
-    lev_score = max(0, 100 - int(lev / max_len * 100))
-    sx_match = _soundex(q) == _soundex(c)
-    prefix = sum(1 for a, b in zip(q[:4], c[:4]) if a == b)
-    prefix_score = int(prefix / 4 * 40) if min(len(q), len(c)) >= 3 else 0
-    score = lev_score
-    if sx_match: score = max(score, 75)
-    score = min(100, score + prefix_score // 4)
-    return score
-
-def _phonetic_variants(text: str) -> list:
-    n = _normalize(text)
-    variants = {n, text.upper(), n.upper()}
-    if len(n) >= 5: variants.add(n[:5])
-    if len(n) >= 4: variants.add(n[:4])
-    return list(variants - {text, _normalize(text)})
-
-
-
-# ---------------------------------------------------
-# LOAD .env
-# ---------------------------------------------------
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
-
-EUIPO_ENV = (os.getenv("EUIPO_ENV") or "sandbox").strip()
-EUIPO_API_BASE = (
-    os.getenv("EUIPO_API_BASE") or "https://api-sandbox.euipo.europa.eu"
-).strip()
-EUIPO_AUTH_URL = (
-    os.getenv("EUIPO_AUTH_URL")
-    or "https://auth-sandbox.euipo.europa.eu/oidc/accessToken"
-).strip()
-EUIPO_SCOPE = (
-    os.getenv("EUIPO_SCOPE") or "trademark-search.trademarks.read"
-).strip()
-
-EUIPO_API_KEY    = (os.getenv("EUIPO_API_KEY") or "").strip()
-EUIPO_API_SECRET = (os.getenv("EUIPO_API_SECRET") or "").strip()
-ANTHROPIC_API_KEY = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
-
-# AI model: "sonnet" (default, più preciso) o "haiku" (più veloce, ~25x meno costoso)
-_model_pref = (os.getenv("AI_MODEL") or "sonnet").strip().lower()
-ANTHROPIC_MODEL = "claude-haiku-4-5-20251001" if _model_pref == "haiku" else "claude-sonnet-4-20250514"
-
-# Runtime mutable model state
-_ai_state = {
-    "pref": _model_pref,
-    "model": ANTHROPIC_MODEL,
-}
-
-
-# ---------------------------------------------------
-# APP
-# ---------------------------------------------------
-app = FastAPI(title="EUIPO Proxy - BrandForge", version="3.1.0")
-
-# ── Anthropic API helper with automatic retry on rate limit ──
-async def anthropic_post(body: dict, max_retries: int = 3) -> dict:
-    """Call Anthropic API with automatic retry on rate limit (429)."""
-    import asyncio as _asyncio
-    headers = {
-        "x-api-key": ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    last_error = ""
-    for attempt in range(max_retries):
-        try:
-            async with httpx.AsyncClient(timeout=60) as client:
-                r = await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
-        except httpx.RequestError as exc:
-            raise HTTPException(status_code=502, detail=f"Anthropic connection error: {str(exc)}")
-
-        if r.status_code == 200:
-            return r.json()
-        elif r.status_code == 429 or "rate_limit" in r.text:
-            wait = 15 * (attempt + 1)  # 15s → 30s → 45s
-            print(f"Rate limit, attendo {wait}s (tentativo {attempt+1}/{max_retries})")
-            if attempt < max_retries - 1:
-                await _asyncio.sleep(wait)
-            last_error = r.text
-        else:
-            raise HTTPException(status_code=502, detail=f"Anthropic API error: {r.text[:300]}")
-
-    raise HTTPException(status_code=429, detail=f"Rate limit persistente dopo {max_retries} tentativi. Riprova tra qualche minuto.")
+app = FastAPI(title="NOMINIS Pro")
 
 app.add_middleware(
     CORSMiddleware,
@@ -143,983 +39,769 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_token_cache: Dict[str, Any] = {
-    "access_token": None,
-    "expires_at": 0,
-}
-
-
-# ---------------------------------------------------
-# MODELS
-# ---------------------------------------------------
-class EuipoSearchRequest(BaseModel):
-    text: str = Field(..., description="Trademark search text")
-    page: int = Field(default=0, ge=0)
-    size: int = Field(default=10, ge=1, le=100)
-    niceClasses: Optional[List[int]] = Field(default=None, description="Filter by NICE classes")
+# ---------------- models ----------------
 
 class BrandGenerateRequest(BaseModel):
-    description: str = Field(..., description="Business description")
-    sector: str = Field(default="", description="Business sector")
-    market: str = Field(default="Europa", description="Target market")
-    styles: str = Field(default="moderno", description="Name style")
-    count: int = Field(default=5, ge=1, le=10, description="Number of names to generate")
+    description: str
+    sector: Optional[str] = ""
+    market: Optional[str] = ""
+    styles: Optional[Union[List[str], str]] = []
+    count: Optional[int] = 10
+    niceClasses: Optional[List[str]] = []
 
-class EuipoRawRequest(BaseModel):
-    text: str = Field(..., description="Trademark search text")
-    page: int = Field(default=0, ge=0)
-    size: int = Field(default=10, ge=1, le=100)
-    limit: Optional[int] = Field(default=None, ge=1, le=100)
 
-class WebSearchRequest(BaseModel):
+class SearchRequest(BaseModel):
+    text: str
+    niceClasses: Optional[List[str]] = []
+
+
+class NameRequest(BaseModel):
     name: str
-    sector: str = "generale"
-
-
-# ---------------------------------------------------
-# AUTH (disabled for local testing)
-# ---------------------------------------------------
-async def require_auth():
-    pass
-
-
-# ---------------------------------------------------
-# HELPERS
-# ---------------------------------------------------
-def _require_env() -> None:
-    if not EUIPO_API_KEY or not EUIPO_API_SECRET:
-        raise HTTPException(
-            status_code=500,
-            detail="Missing EUIPO_API_KEY / EUIPO_API_SECRET in .env"
-        )
-
-
-async def _get_access_token() -> str:
-    _require_env()
-
-    now = int(time.time())
-    cached_token = _token_cache.get("access_token")
-    expires_at = int(_token_cache.get("expires_at", 0) or 0)
-
-    if cached_token and now < (expires_at - 60):
-        return cached_token
-
-    data = {
-        "grant_type": "client_credentials",
-        "client_id": EUIPO_API_KEY,
-        "client_secret": EUIPO_API_SECRET,
-        "scope": EUIPO_SCOPE,
-    }
-    headers = {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json",
-        "User-Agent": "BrandForge-EUIPO-Client/1.0",
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(EUIPO_AUTH_URL, data=data, headers=headers)
-    except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail=f"EUIPO auth error: {str(exc)}")
-
-    if response.status_code != 200:
-        raise HTTPException(status_code=502, detail=f"EUIPO token error: {response.text}")
-
-    payload = response.json()
-    access_token = payload.get("access_token")
-    expires_in = int(payload.get("expires_in", 3600))
-
-    if not access_token:
-        raise HTTPException(status_code=502, detail=f"EUIPO token missing: {payload}")
-
-    _token_cache["access_token"] = access_token
-    _token_cache["expires_at"] = now + expires_in
-    return access_token
-
-
-# ---------------------------------------------------
-# ROUTES
-# ---------------------------------------------------
-@app.get("/health")
-def health() -> Dict[str, Any]:
-    return {
-        "ok": True,
-        "environment": EUIPO_ENV,
-        "api_base": EUIPO_API_BASE,
-        "auth_url": EUIPO_AUTH_URL,
-        "has_api_key": bool(EUIPO_API_KEY),
-        "has_api_secret": bool(EUIPO_API_SECRET),
-        "token_cached": bool(_token_cache.get("access_token")),
-        "ai_model": _ai_state["model"],
-        "ai_model_short": _ai_state["pref"],
-    }
-
-@app.post("/ai-model")
-def set_ai_model(payload: dict) -> Dict[str, Any]:
-    """Switch AI model at runtime without restart."""
-    pref = (payload.get("model") or "sonnet").strip().lower()
-    if pref not in ("sonnet", "haiku"):
-        raise HTTPException(status_code=400, detail="model must be 'sonnet' or 'haiku'")
-    _ai_state["pref"] = pref
-    _ai_state["model"] = "claude-haiku-4-5-20251001" if pref == "haiku" else "claude-sonnet-4-20250514"
-    print(f"AI model switched to: {_ai_state['model']}")
-    return {"ok": True, "ai_model": _ai_state["model"], "ai_model_short": pref}
-
-
-@app.post("/euipo/search-clean")
-async def euipo_search_clean(req: EuipoSearchRequest) -> Dict[str, Any]:
-    """
-    Searches EUIPO copla API with phonetic variants (Soundex + Levenshtein).
-    Returns direct matches + phonetically similar results with similarity_score.
-    """
-    from datetime import datetime as _dt
-
-    text = req.text.strip()
-    THRESHOLD = 50  # minimum similarity score to include
-
-    _headers = {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-        "Referer": "https://euipo.europa.eu/eSearch/",
-        "Origin": "https://euipo.europa.eu",
-        "Accept": "application/json",
-    }
-
-    def fmt_date(ms):
-        if not ms:
-            return None
-        try:
-            return _dt.utcfromtimestamp(int(ms)/1000).strftime("%Y-%m-%d")
-        except Exception:
-            return None
-
-    def _parse_item(item: dict, sim_score: int) -> dict:
-        return {
-            "name": item.get("name", ""),
-            "applicationNumber": item.get("number") or item.get("numberToShow"),
-            "markFeature": item.get("type"),
-            "niceClasses": [c.strip() for c in item.get("nice", "").split(",") if c.strip()],
-            "status": item.get("status"),
-            "applicationDate": fmt_date(item.get("publisheddate")),
-            "registrationDate": fmt_date(item.get("registrationdate")),
-            "expiryDate": fmt_date(item.get("expirydate")),
-            "applicant": item.get("applicantname"),
-            "applicantCountry": item.get("applicantCountry"),
-            "similarity_score": sim_score,
-        }
-
-    async def _copla_search(client: httpx.AsyncClient, term: str) -> list:
-        try:
-            r = await client.post(
-                "https://euipo.europa.eu/copla/ctmsearch/json",
-                data={
-                    "start": 0, "rows": 50,
-                    "searchMode": "basic",
-                    "criterion_1": "ApplicationNumber",
-                    "term_1": term,
-                    "operator_1": "OR",
-                    "condition_1": "CONTAINS",
-                    "criterion_2": "MarkVerbalElementText",
-                    "term_2": term,
-                    "operator_2": "OR",
-                    "condition_2": "CONTAINS",
-                    "criterion_3": "OppositionIdentifier",
-                    "term_3": term,
-                    "operator_3": "OR",
-                    "condition_3": "CONTAINS",
-                    "sortField": "ApplicationNumber",
-                    "sortOrder": "asc",
-                },
-                headers=_headers,
-            )
-            if not r.text.strip():
-                return []
-            return r.json().get("items", [])
-        except Exception:
-            return []
-
-    # Build search terms: original + phonetic variants
-    variants = _phonetic_variants(text)
-    all_terms = [text] + variants[:3]  # max 4 searches total
-
-    async with httpx.AsyncClient(timeout=30) as client:
-        import asyncio
-        results_lists = await asyncio.gather(*[_copla_search(client, t) for t in all_terms])
-
-    # Merge and score all items
-    seen: Dict[str, dict] = {}
-    for items in results_lists:
-        for item in items:
-            name = item.get("name", "")
-            if not name:
-                continue
-            app_num = item.get("number") or item.get("numberToShow") or name
-            score = _phonetic_score(text, name)
-            if score < THRESHOLD:
-                continue
-            if app_num not in seen or score > seen[app_num]["similarity_score"]:
-                seen[app_num] = _parse_item(item, score)
-
-    # Sort: exact/high score first
-    unique = sorted(seen.values(), key=lambda x: -x["similarity_score"])
-
-    # Filter by NICE classes if requested
-    if req.niceClasses:
-        req_classes = {str(c) for c in req.niceClasses}
-        unique = [r for r in unique if req_classes & set(r.get("niceClasses") or [])]
-
-    # Split direct matches (score >= 85) from phonetic (score < 85)
-    direct = [r for r in unique if r["similarity_score"] >= 85]
-    phonetic = [r for r in unique if r["similarity_score"] < 85]
-
-    return {
-        "query": req.text,
-        "total": len(unique),
-        "results": unique,
-        "direct_count": len(direct),
-        "phonetic_count": len(phonetic),
-        "nice_filter": req.niceClasses or [],
-    }
-
-
-@app.post("/brands/generate")
-async def brands_generate(req: BrandGenerateRequest) -> Dict[str, Any]:
-    """Generate brand names using Claude AI via Anthropic API"""
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(status_code=500, detail="Missing ANTHROPIC_API_KEY in .env")
-
-    prompt = (
-        f"Sei un esperto di branding. Genera {req.count} nomi per un brand con queste caratteristiche:\n"
-        f"BUSINESS: {req.description}\n"
-        f"SETTORE: {req.sector or 'n/d'}  MERCATO: {req.market}  STILE: {req.styles or 'moderno'}\n\n"
-        "Rispondi SOLO con un JSON array valido, nessun testo aggiuntivo, nessun backtick.\n"
-        '[{"name":"NomeBrand","tagline":"Slogan breve","track":"creative","type":"Tipo",'
-        '"rationale":"2-3 frasi","tone_of_voice":"es. autorevole e caldo",'
-        '"territory":"es. Italia/Europa",'
-        '"branding_risk":"basso","branding_risk_note":"motivo breve",'
-        '"registration_risk":"basso","registration_risk_note":"motivo breve",'
-        '"strengths":["f1","f2"],"weaknesses":["w1"],'
-        '"variants":["Variante1","Variante2"],'
-        '"nice_classes":["35","41"]}]\n\n'
-        'track deve essere "creative" per nomi audaci/evocativi, "safe" per nomi chiari/prudenti. '
-        "Privilegia nomi distintivi e creativi con alta probabilita di registrabilita."
-    )
-
-    headers = {
-        "x-api-key": ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    body = {
-        "model": _ai_state["model"],
-        "max_tokens": 3000,
-        "messages": [{"role": "user", "content": prompt}],
-    }
-
-    import asyncio as _asyncio
-    import re as _re, json as _json
-    try:
-        data = await anthropic_post(body)
-    except HTTPException:
-        raise
-
-    raw = "".join(b.get("text", "") for b in data.get("content", []))
-    raw_clean = raw.replace("```json", "").replace("```", "").strip()
-    try:
-        brands = _json.loads(raw_clean)
-    except Exception:
-        m = _re.search(r"\[[\s\S]*\]", raw_clean)
-        if m:
-            brands = _json.loads(m.group())
-        else:
-            raise HTTPException(status_code=502, detail=f"Could not parse AI response: {raw[:200]}")
-
-    return {"brands": brands}
-
-
-@app.post("/web-search")
-async def web_search_brand(req: WebSearchRequest) -> Dict[str, Any]:
-    """Search the web for a brand name using Claude with web_search tool."""
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(status_code=500, detail="Missing ANTHROPIC_API_KEY")
-
-    headers = {
-        "x-api-key": ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    body = {
-        "model": _ai_state["model"],
-        "max_tokens": 1000,
-        "tools": [{"type": "web_search_20250305", "name": "web_search"}],
-        "system": (
-            "Sei un esperto di branding. Analizza se un nome brand esiste già sul web "
-            "come marchio o azienda commerciale. "
-            "Rispondi SOLO con JSON valido, nessun markdown o testo aggiuntivo."
-        ),
-        "messages": [{
-            "role": "user",
-            "content": (
-                f'Cerca il nome brand "{req.name}" nel settore {req.sector}. '
-                f'Esiste già come azienda, brand o marchio commerciale?\n'
-                f'Rispondi SOLO con questo JSON:\n'
-                f'{{"verdict":"ok"|"warn"|"risk"|"info","summary":"frase max 20 parole","findings":["max 3 voci"]}}'
-            )
-        }]
-    }
-
-    import re as _re, json as _json
-    try:
-        data = await anthropic_post(body)
-        content = data.get("content", [])
-        raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
-        clean = raw.replace("```json", "").replace("```", "").strip()
-
-        try:
-            result = _json.loads(clean)
-        except Exception:
-            m = _re.search(r'\{[\s\S]*\}', clean)
-            result = _json.loads(m.group()) if m else {
-                "verdict": "info",
-                "summary": "Verifica manuale consigliata.",
-                "findings": []
-            }
-        return result
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
-
-
-
-# ---------------------------------------------------
-# PDF REPORT endpoint
-# ---------------------------------------------------
-from io import BytesIO
-from fastapi.responses import StreamingResponse
-from reportlab.lib.pagesizes import A4
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
-    HRFlowable,
-)
-from reportlab.lib.enums import TA_CENTER
-
-C_BLACK   = colors.HexColor("#1a1a18")
-C_DARK    = colors.HexColor("#3a3a36")
-C_MID     = colors.HexColor("#6a6a62")
-C_LIGHT   = colors.HexColor("#9a9a92")
-C_RULE    = colors.HexColor("#e5e5e0")
-C_BG      = colors.HexColor("#f8f8f6")
-C_GREEN   = colors.HexColor("#1a6b3a")
-C_GREEN_B = colors.HexColor("#f0faf4")
-C_AMBER   = colors.HexColor("#c8800a")
-C_AMBER_B = colors.HexColor("#fdf8f0")
-C_RED     = colors.HexColor("#8b1a1a")
-C_RED_B   = colors.HexColor("#fdf0f0")
-C_PURPLE  = colors.HexColor("#4a1a6b")
-C_BLUE    = colors.HexColor("#1a3a6b")
-
-def _score_color(score):
-    if score <= 30: return C_GREEN
-    if score <= 60: return C_AMBER
-    return C_RED
-
-def _risk_color(level):
-    l = (level or "").lower()
-    if l == "basso": return C_GREEN
-    if l == "medio": return C_AMBER
-    return C_RED
-
-def _score_label(score):
-    if score <= 30: return "Rischio contenuto"
-    if score <= 60: return "Rischio moderato"
-    return "Rischio elevato"
-
-def _euipo_status_it(s):
-    m = {"Registered":"Registrato","Filed":"Depositato","Under examination":"In esame",
-         "Opposed":"Opposto","Refused":"Rifiutato","Withdrawn":"Ritirato",
-         "Expired":"Scaduto","Surrendered":"Rinunciato","Cancelled":"Cancellato"}
-    return m.get(s, s or "—")
-
-_ACTIVE = {"Registered","Filed","Under examination","Opposed"}
 
 
 class ReportRequest(BaseModel):
-    brief: Dict[str, Any]
-    brands: List[Dict[str, Any]]
+    selected_brand: Dict[str, Any]
+    analysis: Dict[str, Any]
 
 
-@app.post("/brands/report")
-async def brands_report(req: ReportRequest):
-    from datetime import datetime as _dt
-    buf = BytesIO()
-    W, H = A4
-    M = 20 * mm
+# ---------------- utilities ----------------
 
-    doc = SimpleDocTemplate(
-        buf, pagesize=A4,
-        leftMargin=M, rightMargin=M,
-        topMargin=M, bottomMargin=M,
-        title="BrandForge — Naming Report",
-        author="BrandForge AI",
-    )
+def normalize(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
-    def st(name, **kw):
-        return ParagraphStyle(name, **kw)
 
-    S = {
-        "cover_title": st("ct", fontSize=26, leading=32, textColor=C_BLACK, fontName="Helvetica-Bold", spaceAfter=4),
-        "cover_sub":   st("cs", fontSize=11, leading=16, textColor=C_MID,   fontName="Helvetica"),
-        "cover_meta":  st("cm", fontSize=9,  leading=14, textColor=C_LIGHT, fontName="Helvetica"),
-        "section":     st("sec",fontSize=7,  leading=10, textColor=C_LIGHT, fontName="Helvetica-Bold",
-                          spaceBefore=18, spaceAfter=8),
-        "brand_name":  st("bn", fontSize=20, leading=24, textColor=C_BLACK, fontName="Helvetica-Bold", spaceAfter=2),
-        "tagline":     st("tl", fontSize=10, leading=14, textColor=C_MID,   fontName="Helvetica-Oblique", spaceAfter=10),
-        "label":       st("lb", fontSize=7,  leading=10, textColor=C_LIGHT, fontName="Helvetica-Bold",
-                          spaceBefore=8, spaceAfter=3),
-        "body":        st("bd", fontSize=9,  leading=14, textColor=C_DARK,  fontName="Helvetica"),
-        "body_sm":     st("bs", fontSize=8,  leading=12, textColor=C_MID,   fontName="Helvetica"),
-        "mono":        st("mn", fontSize=8,  leading=12, textColor=C_MID,   fontName="Courier"),
-        "hit_name":    st("hn", fontSize=9,  leading=12, textColor=C_BLACK, fontName="Helvetica-Bold"),
-        "hit_meta":    st("hm", fontSize=8,  leading=11, textColor=C_MID,   fontName="Helvetica"),
+def strip_accents_basic(text: str) -> str:
+    mapping = {
+        "à":"a","á":"a","â":"a","ä":"a",
+        "è":"e","é":"e","ê":"e","ë":"e",
+        "ì":"i","í":"i","î":"i","ï":"i",
+        "ò":"o","ó":"o","ô":"o","ö":"o",
+        "ù":"u","ú":"u","û":"u","ü":"u",
     }
-
-    story = []
-    cw = W - 2 * M
-
-    def rule(color=C_RULE, t=0.5):
-        return HRFlowable(width="100%", thickness=t, color=color, spaceAfter=0, spaceBefore=0)
-
-    def sp(h=4):
-        return Spacer(1, h * mm)
-
-    # COVER
-    story += [sp(12),
-              Paragraph("BRANDFORGE", st("logo", fontSize=7, textColor=C_LIGHT, fontName="Helvetica-Bold")),
-              sp(10), rule(C_BLACK, 1.5), sp(6),
-              Paragraph("Naming &amp; Trademark<br/>Intelligence Report", S["cover_title"]),
-              sp(4), rule(), sp(6)]
-
-    brief = req.brief
-    tdata = [[Paragraph(r[0], st("bl", fontSize=7, fontName="Helvetica-Bold", textColor=C_LIGHT)),
-              Paragraph(r[1][:200], st("bv", fontSize=9, fontName="Helvetica", textColor=C_DARK))]
-             for r in [
-                 ["Business",   brief.get("description","—")],
-                 ["Settore",    brief.get("sector","—")],
-                 ["Mercato",    brief.get("market","—")],
-                 ["Stile",      brief.get("styles","—")],
-                 ["Nomi",       str(len(req.brands))],
-             ]]
-    bt = Table(tdata, colWidths=[28*mm, cw-28*mm])
-    bt.setStyle(TableStyle([
-        ("ROWBACKGROUNDS",(0,0),(-1,-1),[C_BG, colors.white]),
-        ("TOPPADDING",(0,0),(-1,-1),5), ("BOTTOMPADDING",(0,0),(-1,-1),5),
-        ("LEFTPADDING",(0,0),(-1,-1),8), ("RIGHTPADDING",(0,0),(-1,-1),8),
-        ("VALIGN",(0,0),(-1,-1),"TOP"),
-    ]))
-    story += [bt, sp(4),
-              Paragraph(f"Generato il {_dt.now().strftime('%d/%m/%Y alle %H:%M')} · BrandForge AI", S["cover_meta"]),
-              sp(6), rule(), sp(3),
-              Paragraph("Report orientativo. Non sostituisce consulenza legale IP. Dati EUIPO aggiornati al momento della ricerca.", S["body_sm"]),
-              sp(3), rule()]
-
-    # INDEX
-    story.append(Paragraph("NOMI ANALIZZATI", S["section"]))
-    hdr = [Paragraph(t, st("ih", fontSize=7, fontName="Helvetica-Bold", textColor=C_LIGHT))
-           for t in ["Nome","Track","Risk Score","EUIPO"]]
-    idx_rows = [hdr]
-    for b in req.brands:
-        rs   = b.get("_riskScore") or {}
-        score = rs.get("score","—")
-        sc_c  = _score_color(score) if isinstance(score,int) else C_MID
-        eu    = b.get("euipoResults") or {}
-        tot   = eu.get("total",0)
-        act   = len([r for r in (eu.get("results") or []) if r.get("status") in _ACTIVE])
-        eu_s  = "Libero" if tot==0 else (f"{act} conflitti" if act else f"{tot} simili")
-        t_c   = C_PURPLE if b.get("track")=="creative" else C_BLUE
-        idx_rows.append([
-            Paragraph(b.get("name","—"), st("in2", fontSize=10, fontName="Helvetica-Bold", textColor=C_BLACK)),
-            Paragraph("Creativo" if b.get("track")=="creative" else "Safe",
-                      st("it", fontSize=8, fontName="Helvetica", textColor=t_c)),
-            Paragraph(str(score), st("isc", fontSize=11, fontName="Helvetica-Bold", textColor=sc_c)),
-            Paragraph(eu_s, S["body_sm"]),
-        ])
-    it = Table(idx_rows, colWidths=[cw-75*mm, 28*mm, 22*mm, 25*mm])
-    it.setStyle(TableStyle([
-        ("LINEBELOW",(0,0),(-1,-2), 0.3, C_RULE),
-        ("TOPPADDING",(0,0),(-1,-1),4), ("BOTTOMPADDING",(0,0),(-1,-1),4),
-        ("LEFTPADDING",(0,0),(-1,-1),4), ("RIGHTPADDING",(0,0),(-1,-1),4),
-        ("VALIGN",(0,0),(-1,-1),"MIDDLE"),
-    ]))
-    story.append(it)
-
-    # BRAND CARDS
-    for b in req.brands:
-        story.append(sp(8))
-        story.append(rule(C_BLACK, 0.8))
-        story.append(sp(4))
-
-        rs     = b.get("_riskScore") or {}
-        score  = rs.get("score", 0)
-        sc_col = _score_color(score)
-        track  = b.get("track","safe")
-        t_color = C_PURPLE if track=="creative" else C_BLUE
-        t_label = "CREATIVO" if track=="creative" else "SAFE"
-        eu      = b.get("euipoResults") or {}
-        eu_res  = eu.get("results") or []
-        eu_tot  = eu.get("total", len(eu_res))
-        active_eu = [r for r in eu_res if r.get("status") in _ACTIVE]
-
-        # Name + score row
-        ht = Table([[
-            [Paragraph(b.get("name","—"), S["brand_name"]),
-             Paragraph(b.get("tagline",""), S["tagline"])],
-            [Paragraph(t_label, st("tp", fontSize=7, fontName="Helvetica-Bold", textColor=t_color)),
-             Paragraph(str(score), st("sc2", fontSize=28, fontName="Helvetica-Bold", textColor=sc_col, leading=30)),
-             Paragraph(_score_label(score), st("sl2", fontSize=7, fontName="Helvetica", textColor=sc_col))],
-        ]], colWidths=[cw-38*mm, 38*mm])
-        ht.setStyle(TableStyle([
-            ("VALIGN",(0,0),(-1,-1),"TOP"),
-            ("TOPPADDING",(0,0),(-1,-1),0),("BOTTOMPADDING",(0,0),(-1,-1),0),
-            ("LEFTPADDING",(0,0),(-1,-1),0),("RIGHTPADDING",(0,0),(-1,-1),0),
-            ("ALIGN",(1,0),(1,0),"RIGHT"),
-        ]))
-        story.append(ht)
-
-        # Risk bar
-        fill_w = max(cw * (score/100), 1)
-        bar = Table([["",""]], colWidths=[fill_w, cw-fill_w], rowHeights=[3])
-        bar.setStyle(TableStyle([
-            ("BACKGROUND",(0,0),(0,0), sc_col),
-            ("BACKGROUND",(1,0),(1,0), C_RULE),
-            ("TOPPADDING",(0,0),(-1,-1),0),("BOTTOMPADDING",(0,0),(-1,-1),0),
-            ("LEFTPADDING",(0,0),(-1,-1),0),("RIGHTPADDING",(0,0),(-1,-1),0),
-        ]))
-        story.append(sp(2))
-        story.append(bar)
-        if rs.get("breakdown"):
-            story.append(sp(1))
-            story.append(Paragraph(" · ".join(rs["breakdown"]), S["mono"]))
-
-        # Risk chips
-        def chip(label, level):
-            l = (level or "").lower()
-            bg = C_GREEN_B if l=="basso" else (C_AMBER_B if l=="medio" else C_RED_B)
-            fc = _risk_color(level)
-            c = Table([[Paragraph(f"<b>{label}:</b> {l or '?'}", st("rc", fontSize=8, fontName="Helvetica", textColor=fc))]],
-                       colWidths=[55*mm])
-            c.setStyle(TableStyle([("BACKGROUND",(0,0),(0,0),bg),
-                ("TOPPADDING",(0,0),(0,0),4),("BOTTOMPADDING",(0,0),(0,0),4),
-                ("LEFTPADDING",(0,0),(0,0),7),("RIGHTPADDING",(0,0),(0,0),7)]))
-            return c
-
-        story.append(sp(3))
-        ch = Table([[chip("Branding",b.get("branding_risk","")), Spacer(4*mm,1),
-                     chip("Registrazione",b.get("registration_risk",""))]],
-                    colWidths=[55*mm,4*mm,55*mm])
-        ch.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"MIDDLE"),
-            ("TOPPADDING",(0,0),(-1,-1),0),("BOTTOMPADDING",(0,0),(-1,-1),0),
-            ("LEFTPADDING",(0,0),(-1,-1),0),("RIGHTPADDING",(0,0),(-1,-1),0)]))
-        story.append(ch)
-
-        for lbl, key in [("TERRITORIO","territory"),("TONE OF VOICE","tone_of_voice"),("RAZIONALE","rationale")]:
-            if b.get(key):
-                story.append(Paragraph(lbl, S["label"]))
-                story.append(Paragraph(b[key], S["body"]))
-
-        # S&W
-        strg = b.get("strengths") or []
-        weak = b.get("weaknesses") or []
-        if strg or weak:
-            story.append(Paragraph("PUNTI DI FORZA · CRITICITÀ", S["label"]))
-            rows = []
-            for idx in range(max(len(strg),len(weak))):
-                rows.append([
-                    Paragraph(f"↗  {strg[idx]}" if idx<len(strg) else "", st("sg2",fontSize=8,fontName="Helvetica",textColor=C_DARK)),
-                    Paragraph(f"↘  {weak[idx]}" if idx<len(weak) else "", st("wk2",fontSize=8,fontName="Helvetica",textColor=C_MID)),
-                ])
-            sw = Table(rows, colWidths=[cw/2, cw/2])
-            sw.setStyle(TableStyle([("TOPPADDING",(0,0),(-1,-1),3),("BOTTOMPADDING",(0,0),(-1,-1),3),
-                ("LEFTPADDING",(0,0),(-1,-1),0),("RIGHTPADDING",(0,0),(-1,-1),6),
-                ("VALIGN",(0,0),(-1,-1),"TOP"),("LINEBELOW",(0,0),(-1,-2),0.3,C_RULE)]))
-            story.append(sw)
-
-        story.append(Paragraph("CLASSI NICE", S["label"]))
-        nc_list = b.get("nice_classes") or []
-        story.append(Paragraph(", ".join(str(c) for c in nc_list) if nc_list else "Tutte le classi (nessun filtro)", S["body"]))
-        if b.get("variants"):
-            story.append(Paragraph("VARIANTI", S["label"]))
-            story.append(Paragraph("   ".join(b["variants"]), S["body"]))
-
-        # EUIPO
-        story += [sp(4), rule(), Paragraph("VERIFICA EUIPO", S["label"])]
-        if eu_tot == 0:
-            eb = Table([[Paragraph("Nessun marchio trovato su EUIPO.", st("ec2",fontSize=9,fontName="Helvetica",textColor=C_GREEN))]],
-                        colWidths=[cw])
-            eb.setStyle(TableStyle([("BACKGROUND",(0,0),(0,0),C_GREEN_B),
-                ("TOPPADDING",(0,0),(0,0),6),("BOTTOMPADDING",(0,0),(0,0),6),
-                ("LEFTPADDING",(0,0),(0,0),8),("RIGHTPADDING",(0,0),(0,0),8)]))
-            story.append(eb)
-        else:
-            story.append(Paragraph(f"{eu_tot} marchio/i trovato/i — {len(active_eu)} attivo/i", S["body_sm"]))
-            hit_rows = []
-            for tm in eu_res[:5]:
-                st_it = _euipo_status_it(tm.get("status",""))
-                st_c  = C_RED if tm.get("status") in _ACTIVE else C_MID
-                cls   = ", ".join(str(c) for c in (tm.get("niceClasses") or []))
-                sim   = tm.get("similarity_score")
-                sim_txt = f" (~{sim}%)" if sim and sim < 100 else ""
-                hit_rows.append([
-                    [Paragraph(tm.get("name","—")+sim_txt, S["hit_name"]),
-                     Paragraph(f"N° {tm.get('applicationNumber','—')}  ·  {tm.get('applicant','—')}", S["hit_meta"]),
-                     Paragraph(f"Classi: {cls or '—'}  ·  {tm.get('registrationDate','—')}", S["hit_meta"])],
-                    Paragraph(st_it, st("hs2",fontSize=8,fontName="Helvetica-Bold",textColor=st_c)),
-                ])
-            ht2 = Table(hit_rows, colWidths=[cw-28*mm, 28*mm])
-            ht2.setStyle(TableStyle([
-                ("ROWBACKGROUNDS",(0,0),(-1,-1),[C_BG,colors.white]),
-                ("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
-                ("LEFTPADDING",(0,0),(-1,-1),6),("RIGHTPADDING",(0,0),(-1,-1),6),
-                ("VALIGN",(0,0),(-1,-1),"TOP"),("ALIGN",(1,0),(1,-1),"RIGHT"),
-            ]))
-            story.append(ht2)
-            if eu_tot > 5:
-                story.append(Paragraph(f"+ altri {eu_tot-5} su eSearch Plus EUIPO", S["body_sm"]))
-
-        # Web search
-        ws = b.get("webSearch") or {}
-        if ws and ws.get("summary"):
-            v   = ws.get("verdict","info")
-            v_c = {"ok":C_GREEN,"warn":C_AMBER,"risk":C_RED,"info":C_BLUE}.get(v,C_MID)
-            v_b = {"ok":C_GREEN_B,"warn":C_AMBER_B,"risk":C_RED_B,"info":colors.HexColor("#f0f4fa")}.get(v,C_BG)
-            v_lbl = {"ok":"Nessun uso rilevante","warn":"Usi presenti — approfondire",
-                     "risk":"Nome già usato commercialmente","info":"Dati limitati"}.get(v,"")
-            ws_rows = [
-                [Paragraph("RICERCA WEB", st("wsl2",fontSize=7,fontName="Helvetica-Bold",textColor=C_LIGHT))],
-                [Paragraph(f"<b>{v_lbl}</b> — {ws.get('summary','')}", st("wsr2",fontSize=8,fontName="Helvetica",textColor=v_c))],
-            ]
-            for f in (ws.get("findings") or [])[:3]:
-                ws_rows.append([Paragraph(f"· {f}", S["body_sm"])])
-            wt = Table(ws_rows, colWidths=[cw])
-            wt.setStyle(TableStyle([
-                ("BACKGROUND",(0,0),(0,0),C_BG),
-                ("BACKGROUND",(0,1),(-1,-1),v_b),
-                ("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
-                ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),8),
-            ]))
-            story += [sp(3), wt]
-
-        # Parere preliminare
-        parere = b.get("parere") or {}
-        if parere and parere.get("parere"):
-            pv  = parere.get("verdict", "warn")
-            pv_c = {"ok": C_GREEN, "warn": C_AMBER, "risk": C_RED}.get(pv, C_AMBER)
-            pv_b = {"ok": C_GREEN_B, "warn": colors.HexColor("#fffbf0"), "risk": C_RED_B}.get(pv, colors.HexColor("#fffbf0"))
-            pv_lbl = {"ok": "FAVOREVOLE", "warn": "CAUTO", "risk": "CRITICO"}.get(pv, "CAUTO")
-            p_rows = [
-                [Paragraph("⚖  PARERE PRELIMINARE", st("ph", fontSize=7, fontName="Helvetica-Bold", textColor=colors.HexColor("#92640a"))),
-                 Paragraph(pv_lbl, st("pv", fontSize=7, fontName="Helvetica-Bold", textColor=pv_c, alignment=2))],
-                [Paragraph(parere.get("parere", ""), st("pt", fontSize=8, fontName="Helvetica", textColor=C_BLACK, leading=12)), ""],
-                [Paragraph(parere.get("disclaimer", ""), st("pd", fontSize=7, fontName="Helvetica-Oblique", textColor=C_MID, leading=10)), ""],
-            ]
-            pt = Table(p_rows, colWidths=[cw*0.78, cw*0.22])
-            pt.setStyle(TableStyle([
-                ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#fef3c7")),
-                ("BACKGROUND", (0,1), (-1,1), pv_b),
-                ("BACKGROUND", (0,2), (-1,2), colors.HexColor("#fdf6e3")),
-                ("SPAN", (0,1), (1,1)),
-                ("SPAN", (0,2), (1,2)),
-                ("LINEBELOW", (0,1), (-1,1), 0.5, colors.HexColor("#e8d5a3")),
-                ("TOPPADDING",(0,0),(-1,-1),6),("BOTTOMPADDING",(0,0),(-1,-1),6),
-                ("LEFTPADDING",(0,0),(-1,-1),8),("RIGHTPADDING",(0,0),(-1,-1),8),
-            ]))
-            story += [sp(5), pt]
-
-    # SUMMARY TABLE
-    story += [sp(10), rule(C_BLACK,1), sp(4), Paragraph("RIEPILOGO COMPARATIVO", S["section"])]
-    sorted_b = sorted(req.brands, key=lambda b: (b.get("_riskScore") or {}).get("score",99))
-    hdr2 = [Paragraph(t, st("sh2",fontSize=7,fontName="Helvetica-Bold",textColor=C_LIGHT))
-            for t in ["Nome","Track","Risk","Brand","Reg.","EUIPO","Classi NICE"]]
-    sum_rows = [hdr2]
-    for b in sorted_b:
-        rs2  = b.get("_riskScore") or {}
-        sc2  = rs2.get("score","—")
-        sc2c = _score_color(sc2) if isinstance(sc2,int) else C_MID
-        eu2  = b.get("euipoResults") or {}
-        tot2 = eu2.get("total",0)
-        act2 = len([r for r in (eu2.get("results") or []) if r.get("status") in _ACTIVE])
-        eu2s = "Libero" if tot2==0 else (f"{act2} conflitti" if act2 else f"{tot2} simili")
-        nc2 = ", ".join(str(c) for c in (b.get("nice_classes") or [])[:4]) or "Tutte"
-        t2c  = C_PURPLE if b.get("track")=="creative" else C_BLUE
-        sum_rows.append([
-            Paragraph(b.get("name","—"), st("sn2",fontSize=9,fontName="Helvetica-Bold",textColor=C_BLACK)),
-            Paragraph("Creativo" if b.get("track")=="creative" else "Safe",
-                      st("st3",fontSize=8,fontName="Helvetica",textColor=t2c)),
-            Paragraph(str(sc2), st("ss2",fontSize=11,fontName="Helvetica-Bold",textColor=sc2c)),
-            Paragraph((b.get("branding_risk") or "—").capitalize(),
-                      st("sb2",fontSize=8,fontName="Helvetica",textColor=_risk_color(b.get("branding_risk","")))),
-            Paragraph((b.get("registration_risk") or "—").capitalize(),
-                      st("sr3",fontSize=8,fontName="Helvetica",textColor=_risk_color(b.get("registration_risk","")))),
-            Paragraph(eu2s, st("se2",fontSize=8,fontName="Helvetica",textColor=C_DARK)),
-            Paragraph(nc2 or "—", S["body_sm"]),
-        ])
-    cws2 = [36*mm, 20*mm, 16*mm, 20*mm, 20*mm, 22*mm, cw-134*mm]
-    sum_t = Table(sum_rows, colWidths=cws2, repeatRows=1)
-    sum_t.setStyle(TableStyle([
-        ("ROWBACKGROUNDS",(0,1),(-1,-1),[C_BG,colors.white]),
-        ("LINEBELOW",(0,0),(-1,0),0.8,C_BLACK),
-        ("LINEBELOW",(0,1),(-1,-2),0.3,C_RULE),
-        ("TOPPADDING",(0,0),(-1,-1),5),("BOTTOMPADDING",(0,0),(-1,-1),5),
-        ("LEFTPADDING",(0,0),(-1,-1),5),("RIGHTPADDING",(0,0),(-1,-1),5),
-        ("VALIGN",(0,0),(-1,-1),"MIDDLE"),
-    ]))
-    story.append(sum_t)
-
-    def footer(canvas, doc):
-        canvas.saveState()
-        canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(C_LIGHT)
-        canvas.drawString(M, 12*mm, "BrandForge AI — Report orientativo. Non sostituisce consulenza legale IP.")
-        canvas.drawRightString(W-M, 12*mm, f"Pag. {doc.page}  ·  {_dt.now().strftime('%d/%m/%Y')}")
-        canvas.line(M, 14*mm, W-M, 14*mm)
-        canvas.restoreState()
-
-    doc.build(story, onFirstPage=footer, onLaterPages=footer)
-    buf.seek(0)
-    return StreamingResponse(
-        buf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="brandforge-report.pdf"'},
-    )
+    for k, v in mapping.items():
+        text = text.replace(k, v)
+    return text
 
 
-# ---------------------------------------------------
-# SERVE FRONTEND at /app
-# ---------------------------------------------------
-from fastapi.responses import HTMLResponse
-from pathlib import Path as _Path
+def phonetic_form(text: str) -> str:
+    s = strip_accents_basic(normalize(text))
+    rules = [
+        ("sch", "sk"),
+        ("sh", "s"),
+        ("ch", "k"),
+        ("ck", "k"),
+        ("cq", "k"),
+        ("q", "k"),
+        ("c", "k"),
+        ("ph", "f"),
+        ("gh", "g"),
+        ("gn", "n"),
+        ("gli", "li"),
+        ("y", "i"),
+        ("w", "v"),
+        ("x", "ks"),
+        ("z", "s"),
+    ]
+    for a, b in rules:
+        s = s.replace(a, b)
+    # collapse doubles
+    s = re.sub(r"(.)\1+", r"\1", s)
+    # soften weak vowels except first char
+    if len(s) > 1:
+        s = s[0] + re.sub(r"[aeiou]", "", s[1:])
+    return s
 
-@app.get("/app", response_class=HTMLResponse)
-def serve_app():
-    html_file = _Path(__file__).parent / "brand-agent.html"
-    return html_file.read_text(encoding="utf-8")
-# ---------------------------------------------------
-# DOMAIN CHECK endpoint
-# ---------------------------------------------------
-class DomainCheckRequest(BaseModel):
-    name: str = Field(..., description="Brand name to check")
+
+def levenshtein(a: str, b: str) -> int:
+    if len(a) < len(b):
+        return levenshtein(b, a)
+    if len(b) == 0:
+        return len(a)
+    previous_row = list(range(len(b) + 1))
+    for i, c1 in enumerate(a):
+        current_row = [i + 1]
+        for j, c2 in enumerate(b):
+            insertions = previous_row[j + 1] + 1
+            deletions = current_row[j] + 1
+            substitutions = previous_row[j] + (c1 != c2)
+            current_row.append(min(insertions, deletions, substitutions))
+        previous_row = current_row
+    return previous_row[-1]
+
+
+def ratio(a: str, b: str) -> int:
+    if not a or not b:
+        return 0
+    dist = levenshtein(a, b)
+    return max(0, int((1 - dist / max(len(a), len(b))) * 100))
+
+
+def text_similarity(a: str, b: str) -> int:
+    return ratio(normalize(a), normalize(b))
+
+
+def phonetic_similarity(a: str, b: str) -> int:
+    return ratio(phonetic_form(a), phonetic_form(b))
+
+
+def visual_confusion_score(a: str, b: str) -> int:
+    a1 = normalize(a).replace("i", "l").replace("0", "o")
+    b1 = normalize(b).replace("i", "l").replace("0", "o")
+    return ratio(a1, b1)
+
+
+def overall_name_similarity(a: str, b: str) -> int:
+    txt = text_similarity(a, b)
+    pho = phonetic_similarity(a, b)
+    vis = visual_confusion_score(a, b)
+    return max(txt, int((txt * 0.45) + (pho * 0.4) + (vis * 0.15)))
+
+
+def safe_filename(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", name.strip())
+    return cleaned or "nominis_report"
+
+
+def fmt_date(ms):
+    if not ms:
+        return None
+    try:
+        return _dt.utcfromtimestamp(int(ms) / 1000).strftime("%Y-%m-%d")
+    except Exception:
+        return None
+
+
+# ---------------- static ----------------
+
+@app.get("/")
+def root():
+    return FileResponse("index.html")
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "openai": bool(OPENAI_API_KEY)}
+
+
+# ---------------- generation ----------------
+
+@app.post("/brands/generate")
+async def generate_brands(req: BrandGenerateRequest):
+    styles = req.styles or []
+    if isinstance(styles, str):
+        styles = [styles]
+
+    prompt = f"""
+Sei un naming strategist senior.
+Genera {req.count} nomi di brand in italiano/inglese internazionale, forti e registrabili.
+
+BRIEF:
+{req.description}
+
+SETTORE:
+{req.sector}
+
+MERCATO:
+{req.market}
+
+STILI:
+{", ".join(styles) if styles else "libero"}
+
+REGOLE:
+- evita nomi descrittivi banali
+- evita nomi troppo lunghi
+- alterna soluzioni evocative, premium, tecniche, inventate
+- ogni nome deve sembrare un brand, non un titolo di servizio
+
+Rispondi SOLO con JSON valido, nessun testo aggiuntivo:
+{{
+  "brands":[
+    {{
+      "name":"NomeBrand",
+      "tagline":"Slogan breve",
+      "rationale":"2-3 frasi che spiegano la scelta del nome",
+      "track":"evocative",
+      "tone_of_voice":"es. raffinato e autentico",
+      "territory":"es. Italia/Europa",
+      "strengths":["punto di forza 1","punto di forza 2","punto di forza 3"],
+      "weaknesses":["criticità 1","criticità 2"],
+      "variants":["Variante1","Variante2","Variante3"],
+      "nice_classes":["43","35"],
+      "distinctiveness_score":78,
+      "memorability_score":74
+    }}
+  ]
+}}
+""".strip()
+
+    try:
+        completion = client.chat.completions.create(
+            model="gpt-4o-mini",
+            temperature=0.95,
+            messages=[
+                {"role": "system", "content": "Rispondi solo con JSON valido."},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        content = completion.choices[0].message.content or ""
+        data = json.loads(content)
+        if "brands" not in data:
+            raise ValueError("JSON senza chiave brands")
+        return data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Errore generazione nomi: {e}")
+
+
+# ---------------- EUIPO auth ----------------
+
+EUIPO_API_KEY    = os.getenv("EUIPO_API_KEY", "")
+EUIPO_API_SECRET = os.getenv("EUIPO_API_SECRET", "")
+EUIPO_AUTH_URL   = os.getenv("EUIPO_AUTH_URL", "https://euipo.europa.eu/cas-server-webapp/oidc/accessToken")
+EUIPO_SCOPE      = os.getenv("EUIPO_SCOPE", "uid")
+
+_token_cache: Dict[str, Any] = {}
+
+async def get_euipo_token(force_new: bool = False) -> str:
+    import time, requests as _req
+    now = time.time()
+    if not force_new and _token_cache.get("access_token") and now < _token_cache.get("expires_at", 0) - 30:
+        return _token_cache["access_token"]
+    loop = asyncio.get_event_loop()
+    def _do_auth():
+        return _req.post(
+            EUIPO_AUTH_URL,
+            data={"grant_type": "client_credentials", "scope": EUIPO_SCOPE},
+            auth=(EUIPO_API_KEY, EUIPO_API_SECRET),
+            timeout=20,
+        )
+    r = await loop.run_in_executor(None, _do_auth)
+    if r.text.strip().startswith("<!") or "Problem detected" in r.text:
+        raise HTTPException(status_code=502, detail="EUIPO auth blocked by WAF")
+    if r.status_code != 200:
+        raise HTTPException(status_code=502, detail=f"EUIPO auth error: {r.text[:200]}")
+    payload = r.json()
+    token = payload.get("access_token")
+    if not token:
+        raise HTTPException(status_code=502, detail="EUIPO token missing")
+    _token_cache["access_token"] = token
+    _token_cache["expires_at"] = now + int(payload.get("expires_in", 3600))
+    return token
+
+
+# ---------------- phonetic similarity ----------------
+
+def _normalize_str(s: str) -> str:
+    mapping = {"à":"a","á":"a","è":"e","é":"e","ì":"i","í":"i","ò":"o","ó":"o","ù":"u","ú":"u"}
+    for k, v in mapping.items():
+        s = s.replace(k, v)
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+def _soundex(s: str) -> str:
+    s = _normalize_str(s)
+    if not s:
+        return ""
+    codes = {"bfpv":"1","cgjkqsxz":"2","dt":"3","l":"4","mn":"5","r":"6"}
+    result = s[0].upper()
+    prev = ""
+    for ch in s[1:]:
+        code = ""
+        for k, v in codes.items():
+            if ch in k:
+                code = v
+                break
+        if code and code != prev:
+            result += code
+        prev = code
+        if len(result) == 4:
+            break
+    return result.ljust(4, "0")
+
+def _levenshtein(a: str, b: str) -> int:
+    if len(a) < len(b):
+        return _levenshtein(b, a)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for c1 in a:
+        curr = [prev[0] + 1]
+        for j, c2 in enumerate(b):
+            curr.append(min(prev[j+1]+1, curr[j]+1, prev[j]+(c1!=c2)))
+        prev = curr
+    return prev[-1]
+
+def _phonetic_score(a: str, b: str) -> int:
+    na, nb = _normalize_str(a), _normalize_str(b)
+    if not na or not nb:
+        return 0
+    lev = max(0, int((1 - _levenshtein(na, nb) / max(len(na), len(nb))) * 100))
+    sdx = 20 if _soundex(na) == _soundex(nb) else 0
+    pre = 15 if (na[:3] == nb[:3] and len(na) >= 3) else 0
+    return min(100, lev + sdx + pre)
+
+
+# ---------------- EUIPO search ----------------
+
+async def euipo_search(text: str, nice_classes: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Search EUIPO via copla API with auth + phonetic similarity."""
+
+    async def _do_search(force_refresh: bool = False) -> Dict[str, Any]:
+        token = await get_euipo_token()
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json, text/plain, */*",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Origin": "https://euipo.europa.eu",
+            "Referer": "https://euipo.europa.eu/",
+        }
+        base_url = "https://euipo.europa.eu/copla/ctmsearch/json"
+
+        variants = [text]  # una sola ricerca per evitare rate limit
+
+        seen: Dict[str, Any] = {}
+
+        async def search_one(term: str):
+            data = {
+                "criterion_1": "ApplicationNumber", "term_1": term, "operator_1": "OR", "condition_1": "CONTAINS",
+                "criterion_2": "MarkVerbalElementText", "term_2": term, "operator_2": "OR", "condition_2": "CONTAINS",
+                "criterion_3": "OppositionIdentifier", "term_3": term, "operator_3": "OR", "condition_3": "CONTAINS",
+                "sortField": "ApplicationNumber", "sortOrder": "asc",
+            }
+            try:
+                import requests as _req
+                loop = asyncio.get_event_loop()
+                def _do_request():
+                    s = _req.Session()
+                    s.headers.update(headers)
+                    return s.post(base_url, data=data, timeout=30)
+                r = await loop.run_in_executor(None, _do_request)
+                if not r.text.strip():
+                    return
+                raw = r.json()
+                items = raw if isinstance(raw, list) else raw.get("items", raw.get("trademarkBag", []))
+                for item in items[:15]:
+                    name = (item.get("name") or item.get("markFeature") or item.get("MarkVerbalElementText") or "").strip()
+                    if not name:
+                        continue
+                    app_num = item.get("numberToShow") or item.get("ApplicationNumber") or item.get("applicationNumber") or ""
+                    key = app_num or name.lower()
+                    if key in seen:
+                        continue
+                    score = _phonetic_score(text, name)
+                    status = (item.get("statusCode") or item.get("MarkCurrentStatusCode") or item.get("status") or "").strip()
+                    nice_raw = item.get("nice") or item.get("NiceClassification") or item.get("niceClasses") or ""
+                    nice = [c.strip() for c in str(nice_raw).split(",") if c.strip()]
+                    seen[key] = {
+                        "name": name,
+                        "applicationNumber": app_num,
+                        "status": status,
+                        "niceClasses": nice,
+                        "applicant": item.get("applicantName") or item.get("ApplicantName") or item.get("applicant") or "",
+                        "applicationDate": item.get("publisheddate") or item.get("ApplicationDate") or "",
+                        "similarity_score": score,
+                        "phonetic_similarity": score,
+                        "similarity": score,
+                    }
+            except Exception as e:
+                import traceback
+                print(f"[EUIPO] ERRORE term={term!r}: {e}")
+                traceback.print_exc()
+
+        for v in variants:
+            await search_one(v)
+            await asyncio.sleep(0.3)
+
+        unique = sorted(seen.values(), key=lambda x: -x["similarity_score"])
+        if nice_classes:
+            req_classes = set(str(c) for c in nice_classes)
+            unique = [r for r in unique if req_classes & set(r.get("niceClasses") or [])]
+
+        direct   = [r for r in unique if r["similarity_score"] >= 85]
+        phonetic = [r for r in unique if r["similarity_score"] < 85]
+        return {
+            "query": text,
+            "total": len(unique),
+            "results": unique,
+            "direct_count": len(direct),
+            "phonetic_count": len(phonetic),
+        }
+
+    try:
+        return await _do_search(force_refresh=False)
+    except HTTPException as e:
+        if "auth" in str(e.detail).lower() or e.status_code in (401, 502):
+            print(f"[EUIPO] Auth error, rinnovo token e riprovo...")
+            await asyncio.sleep(1)
+            return await _do_search(force_refresh=True)
+        raise
+        data = {
+            "criterion_1": "ApplicationNumber", "term_1": term, "operator_1": "OR", "condition_1": "CONTAINS",
+            "criterion_2": "MarkVerbalElementText", "term_2": term, "operator_2": "OR", "condition_2": "CONTAINS",
+            "criterion_3": "OppositionIdentifier", "term_3": term, "operator_3": "OR", "condition_3": "CONTAINS",
+            "sortField": "ApplicationNumber", "sortOrder": "asc",
+        }
+        try:
+            import requests as _req
+            loop = asyncio.get_event_loop()
+            def _do_request():
+                s = _req.Session()
+                s.headers.update(headers)
+                return s.post(base_url, data=data, timeout=30)
+            r = await loop.run_in_executor(None, _do_request)
+            # Se risposta è HTML (WAF block), rinnova token e riprova
+            if not r.text.strip() or r.text.strip().startswith("<!") or "Problem detected" in r.text:
+                _token_cache.clear()
+                new_tok = await get_euipo_token()
+                headers["Authorization"] = f"Bearer {new_tok}"
+                def _retry():
+                    s2 = _req.Session()
+                    s2.headers.update(headers)
+                    return s2.post(base_url, data=data, timeout=30)
+                r = await loop.run_in_executor(None, _retry)
+            if not r.text.strip() or r.text.strip().startswith("<!"):
+                return
+            raw = r.json()
+            items = raw if isinstance(raw, list) else raw.get("items", raw.get("trademarkBag", []))
+            for item in items[:15]:
+                name = (item.get("markFeature") or item.get("MarkVerbalElementText") or item.get("name") or "").strip()
+                if not name:
+                    continue
+                app_num = item.get("numberToShow") or item.get("ApplicationNumber") or item.get("applicationNumber") or ""
+                key = app_num or name.lower()
+                if key in seen:
+                    continue
+                score = _phonetic_score(text, name)
+                status = (item.get("statusCode") or item.get("MarkCurrentStatusCode") or item.get("status") or "").strip()
+                nice_raw = item.get("nice") or item.get("NiceClassification") or item.get("niceClasses") or ""
+                nice = [c.strip() for c in str(nice_raw).split(",") if c.strip()]
+                seen[key] = {
+                    "name": name,
+                    "applicationNumber": app_num,
+                    "status": status,
+                    "niceClasses": nice,
+                    "applicant": item.get("applicantName") or item.get("ApplicantName") or item.get("applicant") or "",
+                    "applicationDate": item.get("publisheddate") or item.get("ApplicationDate") or "",
+                    "similarity_score": score,
+                    "phonetic_similarity": score,
+                    "similarity": score,
+                }
+        except Exception as e:
+            import traceback
+            print(f"[EUIPO] ERRORE term={term!r}: {e}")
+            traceback.print_exc()
+
+
+
+@app.post("/euipo/search")
+@app.post("/euipo/search-clean")
+async def euipo_search_endpoint(req: SearchRequest):
+    return await euipo_search(req.text, req.niceClasses or [])
+
+# ---------------- domains ----------------
 
 @app.post("/domain-check")
-async def domain_check(req: DomainCheckRequest) -> Dict[str, Any]:
-    """Check domain availability via DNS resolution + RDAP fallback."""
+async def domain_check(req: NameRequest):
     import re as _re
-    import asyncio
-    import socket
-
-    base = _re.sub(r"[^a-z0-9-]", "", req.name.lower()
-        .replace(" ", "-").replace("'", "")
-        .replace("è","e").replace("à","a").replace("ò","o")
-        .replace("ì","i").replace("ù","u").replace("é","e")
-        .replace("ë","e").replace("ï","i")).strip("-")
-    if not base:
-        raise HTTPException(status_code=400, detail="Invalid name")
-
-    tlds = ["com", "it", "eu", "net", "io"]
-
-    async def check_tld(tld: str) -> Dict[str, Any]:
-        domain = f"{base}.{tld}"
-
-        # 1. DNS resolution — fastest and most reliable
-        dns_found = False
+    # Normalizza preservando le lettere accentate → converti prima, poi rimuovi speciali
+    raw = req.name.lower()
+    accent_map = {"à":"a","á":"a","â":"a","ä":"a","è":"e","é":"e","ê":"e","ë":"e",
+                  "ì":"i","í":"i","î":"i","ï":"i","ò":"o","ó":"o","ô":"o","ö":"o",
+                  "ù":"u","ú":"u","û":"u","ü":"u","ñ":"n","ç":"c"}
+    for k, v in accent_map.items():
+        raw = raw.replace(k, v)
+    # spazi → trattini, rimuovi tutto il resto tranne lettere/numeri/trattini
+    raw = raw.replace(" ", "-").replace("'", "")
+    name = _re.sub(r"[^a-z0-9-]", "", raw).strip("-")
+    tlds = [".com", ".it", ".eu", ".io"]
+    out = []
+    for tld in tlds:
+        domain = name + tld
         try:
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(None, socket.getaddrinfo, domain, None)
-            dns_found = True
-        except socket.gaierror:
-            pass
+            socket.gethostbyname(domain)
+            available = False
         except Exception:
-            pass
+            available = True
+        out.append({"domain": domain, "available": available})
+    return {"domains": out}
 
-        if dns_found:
-            return {"domain": domain, "available": False, "status": "registrato", "method": "dns"}
 
-        # 2. RDAP double-check for domains with no active DNS
-        try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                r = await client.get(
-                    f"https://rdap.org/domain/{domain}",
-                    headers={"Accept": "application/json"},
-                    follow_redirects=True,
-                )
-            if r.status_code == 200:
-                return {"domain": domain, "available": False, "status": "registrato", "method": "rdap"}
-            elif r.status_code == 404:
-                return {"domain": domain, "available": True, "status": "disponibile", "method": "rdap"}
-            else:
-                return {"domain": domain, "available": None, "status": "non verificabile", "method": "rdap"}
-        except Exception:
-            return {"domain": domain, "available": None, "status": "non verificabile", "method": "timeout"}
+# ---------------- social ----------------
 
-    results = await asyncio.gather(*[check_tld(tld) for tld in tlds])
+@app.post("/social-check")
+async def social_check(req: NameRequest):
+    handle = normalize(req.name)
+    platforms = {
+        "instagram": f"https://www.instagram.com/{handle}/",
+        "tiktok": f"https://www.tiktok.com/@{handle}",
+        "x": f"https://x.com/{handle}",
+        "youtube": f"https://www.youtube.com/@{handle}",
+        "facebook": f"https://www.facebook.com/{handle}",
+        "linkedin": f"https://www.linkedin.com/company/{handle}",
+    }
+    out = {}
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client_http:
+        for platform, url in platforms.items():
+            try:
+                r = await client_http.get(url, headers={"User-Agent": "Mozilla/5.0"})
+                if r.status_code == 404:
+                    out[platform] = {"status": "available", "url": url}
+                elif r.status_code == 200:
+                    out[platform] = {"status": "taken", "url": url}
+                else:
+                    out[platform] = {"status": "uncertain", "url": url}
+            except Exception:
+                out[platform] = {"status": "uncertain", "url": url}
+    return {"social": out}
+
+
+# ---------------- scoring ----------------
+
+def compute_risk(brand: Dict[str, Any], euipo: Dict[str, Any], domains: Dict[str, Any], social: Dict[str, Any], nice_classes: List[str]) -> Dict[str, Any]:
+    ACTIVE_STATUSES = {
+        "registered", "filed", "under examination", "opposed",
+        "renewed", "ir accepted", "application published", "ir designated"
+    }
+
+    results = euipo.get("results", [])
+    current_name = normalize(brand.get("name", ""))
+    current_classes = set(nice_classes or [])
+
+    exact_match = False
+    max_similarity = 0
+    max_phonetic = 0
+    same_class_conflict = False
+
+    for r in results[:20]:
+        mark_name = normalize(r.get("name", ""))
+        # usa similarity_score (campo reale) con fallback su similarity (legacy)
+        sim = int(r.get("similarity_score") or r.get("similarity") or 0)
+        pho = int(r.get("phonetic_similarity") or sim)
+        mark_classes = set(r.get("niceClasses") or [])
+        status = (r.get("status") or "").lower()
+        is_active = status in ACTIVE_STATUSES
+
+        if current_name == mark_name and is_active:
+            exact_match = True
+
+        if sim > max_similarity:
+            max_similarity = sim
+
+        if pho > max_phonetic:
+            max_phonetic = pho
+
+        if is_active:
+            # conflitto di classe solo se classi specificate, altrimenti conta sempre
+            class_overlap = (current_classes & mark_classes) if (current_classes and mark_classes) else True
+            if class_overlap and (sim >= 85 or pho >= 85 or current_name == mark_name):
+                same_class_conflict = True
+
+    domain_available = len([d for d in domains.get("domains", []) if d.get("available")])
+    social_available = len([v for v in social.get("social", {}).values() if v.get("status") == "available"])
+
+    distinctiveness = int(brand.get("distinctiveness_score", 70))
+    memorability = int(brand.get("memorability_score", 70))
+    brandability = int((distinctiveness * 0.55) + (memorability * 0.45))
+
+    # ── BLOCCHI DURI ──────────────────────────────────────
+    if exact_match:
+        return {
+            "trademark_risk": 100,
+            "brandability_score": brandability,
+            "final_score": 5,
+            "verdict": "Sfavorevole",
+            "level": "alto",
+            "reason": "Match esatto trovato in EUIPO su marchio attivo. Nome da scartare."
+        }
+
+    if max_similarity >= 95:
+        return {
+            "trademark_risk": 95,
+            "brandability_score": brandability,
+            "final_score": 10,
+            "verdict": "Sfavorevole",
+            "level": "alto",
+            "reason": f"Similarità testuale estremamente alta ({max_similarity}%). Nome da scartare."
+        }
+
+    if max_phonetic >= 95 and same_class_conflict:
+        return {
+            "trademark_risk": 92,
+            "brandability_score": brandability,
+            "final_score": 12,
+            "verdict": "Sfavorevole",
+            "level": "alto",
+            "reason": f"Conflitto fonetico molto alto ({max_phonetic}%) su marchio attivo. Nome da scartare."
+        }
+
+    # ── CALCOLO PONDERATO ─────────────────────────────────
+    trademark_risk = 0
+    trademark_risk += int(max_similarity * 0.45)
+    trademark_risk += int(max_phonetic * 0.30)
+    trademark_risk += 25 if same_class_conflict else 0
+
+    availability_bonus = min(12, domain_available * 2 + social_available)
+    final_score = max(1, min(100, brandability - int(trademark_risk * 0.55) + availability_bonus))
+
+    if trademark_risk >= 70:
+        verdict = "Sfavorevole"
+        level = "alto"
+    elif trademark_risk >= 40:
+        verdict = "Cauto"
+        level = "medio"
+    else:
+        verdict = "Favorevole"
+        level = "basso"
 
     return {
-        "base": base,
-        "name": req.name,
-        "domains": list(results),
-        "available_count": sum(1 for d in results if d["available"] is True),
+        "trademark_risk": trademark_risk,
+        "brandability_score": brandability,
+        "final_score": final_score,
+        "verdict": verdict,
+        "level": level,
+        "reason": f"Text similarity max: {max_similarity} · Phonetic max: {max_phonetic} · Same class conflict: {'sì' if same_class_conflict else 'no'} · Domini liberi: {domain_available}/4 · Social liberi: {social_available}/6"
     }
 
+# ---------------- report ----------------
 
-# ---------------------------------------------------
-# SOCIAL SEARCH endpoint
-# ---------------------------------------------------
-class SocialSearchRequest(BaseModel):
-    name: str
-    sector: str = "generale"
+@app.post("/brands/report")
+async def brand_report(req: ReportRequest):
+    brand = req.selected_brand or {}
+    analysis = req.analysis or {}
+    euipo = analysis.get("euipo", {})
+    domains = analysis.get("domains", {})
+    social = analysis.get("social", {})
+    risk = analysis.get("risk", {})
 
-@app.post("/social-search")
-async def social_search(req: SocialSearchRequest) -> Dict[str, Any]:
-    """Search Instagram and Facebook profiles for a brand name using Claude."""
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(status_code=500, detail="Missing ANTHROPIC_API_KEY")
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=18*mm, leftMargin=18*mm, topMargin=18*mm, bottomMargin=18*mm)
+    styles = getSampleStyleSheet()
 
-    headers = {
-        "x-api-key": ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-    }
-    body = {
-        "model": _ai_state["model"],
-        "max_tokens": 800,
-        "tools": [{"type": "web_search_20250305", "name": "web_search"}],
-        "system": (
-            "Sei un esperto di branding digitale. Cerca profili social per un nome brand. "
-            "Rispondi SOLO con JSON valido, nessun markdown o testo aggiuntivo."
-        ),
-        "messages": [{
-            "role": "user",
-            "content": (
-                f'Cerca se esiste un profilo Instagram o Facebook con il nome "{req.name}" '
-                f'nel settore {req.sector}. '
-                f'Cerca sia instagram.com/{req.name.lower().replace(" ","")} '
-                f'sia facebook.com/{req.name.lower().replace(" ","")} '
-                f'e nomi simili.\n'
-                f'Rispondi SOLO con questo JSON:\n'
-                f'{{"instagram":{{"found":true|false,"handle":"@handle o null","url":"url o null","note":"breve nota"}},'
-                f'"facebook":{{"found":true|false,"handle":"nome o null","url":"url o null","note":"breve nota"}},'
-                f'"summary":"frase max 15 parole","verdict":"ok"|"warn"|"risk"}}'
+    title = ParagraphStyle("title", parent=styles["Title"], fontSize=22, leading=26)
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], fontSize=12, leading=15)
+    body = ParagraphStyle("body", parent=styles["BodyText"], fontSize=10, leading=14)
+
+    story = [
+        Paragraph("NOMINIS — Naming Report", title),
+        Spacer(1, 8),
+        Paragraph(f"<b>Nome:</b> {brand.get('name','')}", body),
+        Paragraph(f"<b>Tagline:</b> {brand.get('tagline','')}", body),
+        Paragraph(f"<b>Track:</b> {brand.get('track','')}", body),
+        Paragraph(f"<b>Rationale:</b> {brand.get('rationale','')}", body),
+        Spacer(1, 10),
+        Paragraph("Valutazione", h2),
+        Paragraph(f"<b>Final score:</b> {risk.get('final_score','-')}/100", body),
+        Paragraph(f"<b>Trademark risk:</b> {risk.get('trademark_risk','-')}/100", body),
+        Paragraph(f"<b>Brandability:</b> {risk.get('brandability_score','-')}/100", body),
+        Paragraph(f"<b>Verdetto:</b> {risk.get('verdict','-')}", body),
+        Paragraph(f"<b>Note:</b> {risk.get('reason','-')}", body),
+        Spacer(1, 10),
+        Paragraph("EUIPO top matches", h2),
+    ]
+
+    eu_rows = [["Nome", "Sim.", "Fonetica", "Classi"]]
+    for r in (euipo.get("results") or [])[:8]:
+        eu_rows.append([r.get("name",""), str(r.get("similarity","")), str(r.get("phonetic_similarity","")), r.get("classes","")])
+
+    t1 = Table(eu_rows, repeatRows=1, colWidths=[65*mm, 20*mm, 25*mm, 55*mm])
+    t1.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#dbe4f0")),
+        ("GRID", (0,0), (-1,-1), 0.3, colors.grey),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 8),
+    ]))
+    story += [t1, Spacer(1, 10), Paragraph("Domini", h2)]
+
+    d_rows = [["Dominio", "Stato"]]
+    for d in domains.get("domains", []):
+        d_rows.append([d.get("domain",""), "Disponibile" if d.get("available") else "Occupato"])
+    t2 = Table(d_rows, repeatRows=1, colWidths=[100*mm, 40*mm])
+    t2.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#dbe4f0")),
+        ("GRID", (0,0), (-1,-1), 0.3, colors.grey),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 8),
+    ]))
+    story += [t2, Spacer(1, 10), Paragraph("Social handle", h2)]
+
+    s_rows = [["Piattaforma", "Stato"]]
+    for key, val in social.get("social", {}).items():
+        s_rows.append([key, val.get("status","uncertain")])
+    t3 = Table(s_rows, repeatRows=1, colWidths=[80*mm, 60*mm])
+    t3.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#dbe4f0")),
+        ("GRID", (0,0), (-1,-1), 0.3, colors.grey),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 8),
+    ]))
+    story.append(t3)
+
+    doc.build(story)
+    buffer.seek(0)
+    filename = safe_filename(brand.get("name", "report")) + ".pdf"
+    return StreamingResponse(buffer, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ---------------- generate + analyze (combined) ----------------
+
+@app.post("/brands/generate-analyze")
+async def generate_analyze(req: BrandGenerateRequest):
+    """Generate brand names and analyze each one (EUIPO + domains + social + risk)."""
+    # 1. Generate names
+    gen_result = await generate_brands(req)
+    brands = gen_result.get("brands", [])
+
+    nice = [str(c) for c in (req.niceClasses or [])]
+
+    # Ottieni token EUIPO una sola volta per tutto il batch
+    try:
+        await get_euipo_token()
+        await asyncio.sleep(1)  # pausa dopo auth prima di iniziare le ricerche
+    except Exception as e:
+        pass  # token non disponibile, le singole ricerche gestiranno l'errore
+    async def analyze_brand(b: dict) -> dict:
+        name = b.get("name", "")
+        sector = req.sector or "generale"
+        euipo_res = {"results": [], "total": 0}
+        domains_res = {"domains": []}
+        social_res = {"social": {}}
+        web_res = None
+        try:
+            euipo_res = await euipo_search(name, nice)
+            await asyncio.sleep(0.3)
+            domains_res = await domain_check(NameRequest(name=name))
+            social_res = await social_check(NameRequest(name=name))
+        except Exception as e:
+            print(f"[analyze] errore EUIPO/domains/social per {name}: {e}")
+
+        # Web search
+        try:
+            from openai import OpenAI as _OAI
+            _client = _OAI(api_key=os.getenv("OPENAI_API_KEY"))
+            ws_prompt = (
+                f'Cerca il nome brand "{name}" nel settore {sector}. '
+                f'Esiste già come azienda, brand o marchio commerciale? '
+                f'Rispondi SOLO con JSON: {{"verdict":"ok"|"warn"|"risk"|"info","summary":"max 20 parole","findings":["max 3 voci"]}}'
             )
-        }]
-    }
+            ws_completion = _client.chat.completions.create(
+                model="gpt-4o-mini", max_tokens=300,
+                messages=[{"role":"user","content":ws_prompt}]
+            )
+            import json as _json, re as _re
+            ws_raw = ws_completion.choices[0].message.content or ""
+            ws_clean = ws_raw.replace("```json","").replace("```","").strip()
+            try: web_res = _json.loads(ws_clean)
+            except:
+                m = _re.search(r'\{[\s\S]*\}', ws_clean)
+                web_res = _json.loads(m.group()) if m else None
+        except Exception as e:
+            print(f"[analyze] web search error per {name}: {e}")
 
-    import re as _re, json as _json
-    try:
-        data = await anthropic_post(body)
-        content = data.get("content", [])
-        raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
-        clean = raw.replace("```json", "").replace("```", "").strip()
-        try:
-            result = _json.loads(clean)
-        except Exception:
-            m = _re.search(r'\{[\s\S]*\}', clean)
-            result = _json.loads(m.group()) if m else {
-                "instagram": {"found": False, "handle": None, "url": None, "note": "Non verificabile"},
-                "facebook":  {"found": False, "handle": None, "url": None, "note": "Non verificabile"},
-                "summary": "Verifica manuale consigliata.",
-                "verdict": "info"
-            }
-        return result
+        risk = compute_risk(b, euipo_res, domains_res, social_res, nice)
+        return {**b, "euipo": euipo_res, "domains": domains_res, "social": social_res, "risk": risk, "webSearch": web_res}
 
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
-
-
-# ---------------------------------------------------
-# PARERE PRELIMINARE endpoint
-# ---------------------------------------------------
-class ParereRequest(BaseModel):
-    name: str
-    sector: str = "generale"
-    market: str = "Europa"
-    euipo: Optional[Dict] = None
-    web_search: Optional[Dict] = None
-    domains: Optional[Dict] = None
-    social: Optional[Dict] = None
-
-@app.post("/parere")
-async def genera_parere(req: ParereRequest) -> Dict[str, Any]:
-    """Generate a brief preliminary opinion on brand registrability."""
-    if not ANTHROPIC_API_KEY:
-        raise HTTPException(status_code=500, detail="Missing ANTHROPIC_API_KEY")
-
-    # Build context summary for the AI
-    euipo_summary = ""
-    if req.euipo:
-        direct = req.euipo.get("direct_count", 0)
-        phonetic = req.euipo.get("phonetic_count", 0)
-        total = req.euipo.get("total", 0)
-        results = req.euipo.get("results", [])
-        active = [r for r in results if r.get("status","").lower() in ("registered","renewed","application published","opposition period","application filed")]
-        euipo_summary = f"EUIPO: {total} marchi trovati ({direct} diretti, {phonetic} fonetici). Marchi attivi: {len(active)}."
-        if active:
-            euipo_summary += " Conflitti attivi: " + ", ".join(f"{r.get('name','?')} [{r.get('status','?')}]" for r in active[:3])
-
-    web_summary = ""
-    if req.web_search:
-        web_summary = f"Web: {req.web_search.get('verdict','?')} — {req.web_search.get('summary','')}"
-
-    domain_summary = ""
-    if req.domains and req.domains.get("domains"):
-        free = [d["domain"] for d in req.domains["domains"] if d.get("available") is True]
-        taken = [d["domain"] for d in req.domains["domains"] if d.get("available") is False]
-        domain_summary = f"Domini liberi: {', '.join(free) or 'nessuno'}. Occupati: {', '.join(taken) or 'nessuno'}."
-
-    social_summary = ""
-    if req.social:
-        ig = req.social.get("instagram", {})
-        fb = req.social.get("facebook", {})
-        social_summary = f"Instagram: {'trovato' if ig.get('found') else 'libero'}. Facebook: {'trovato' if fb.get('found') else 'libero'}."
-
-    prompt = (
-        f"Sei un consulente in proprietà intellettuale. Fornisci un parere preliminare breve (3-4 frasi) "
-        f"sulla registrabilità del nome brand \"{req.name}\" nel settore {req.sector}, mercato {req.market}.\n\n"
-        f"Dati disponibili:\n"
-        f"- {euipo_summary}\n"
-        f"- {web_summary}\n"
-        f"- {domain_summary}\n"
-        f"- {social_summary}\n\n"
-        f"Rispondi SOLO con questo JSON (nessun testo extra, nessun markdown):\n"
-        f'{{"verdict":"ok"|"warn"|"risk","parere":"3-4 frasi sintetiche in italiano che spiegano il giudizio complessivo e i motivi principali","disclaimer":"Il presente parere è generato da un sistema AI a scopo puramente informativo e non costituisce consulenza legale. Non può essere utilizzato come parere professionale. Per una valutazione vincolante consultare un avvocato specializzato in proprietà intellettuale."}}'
-    )
-
-    body = {
-        "model": _ai_state["model"],
-        "max_tokens": 600,
-        "messages": [{"role": "user", "content": prompt}],
-    }
-
-    import re as _re, json as _json
-    try:
-        data = await anthropic_post(body)
-        raw = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-        clean = raw.replace("```json", "").replace("```", "").strip()
-        try:
-            result = _json.loads(clean)
-        except Exception:
-            m = _re.search(r'\{[\s\S]*\}', clean)
-            result = _json.loads(m.group()) if m else {
-                "verdict": "warn",
-                "parere": "Non è stato possibile generare un parere automatico. Si consiglia una verifica manuale approfondita.",
-                "disclaimer": "Il presente parere è generato da un sistema AI a scopo puramente informativo e non costituisce consulenza legale."
-            }
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+    analyzed = []
+    for b in brands:
+        result = await analyze_brand(b)
+        analyzed.append(result)
+        await asyncio.sleep(2)  # pausa tra brand per evitare rate limit EUIPO
+    return {"brands": analyzed}

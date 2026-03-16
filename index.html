@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NOMINIS Pro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#080c12;--bg2:#0e1420;--bg3:#131c2a;--panel:#111827;--panel2:#162032;--border:#1e2d42;--border2:#253548;--text:#e8f0fb;--text2:#a8bcd4;--muted:#5a7490;--accent:#3b7cff;--green:#22c55e;--green-bg:rgba(34,197,94,.1);--amber:#f59e0b;--amber-bg:rgba(245,158,11,.1);--red:#ef4444;--red-bg:rgba(239,68,68,.1);--blue:#3b82f6;--blue-bg:rgba(59,130,246,.1)}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+    .header{border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;background:rgba(8,12,18,.9);position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+    .logo{font-family:'DM Serif Display',serif;font-size:20px;letter-spacing:.5px}
+    .sub{font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-left:10px}
+    .bdot{width:7px;height:7px;border-radius:50%;background:var(--border2);transition:background .3s;display:inline-block}
+    .bdot.ok{background:var(--green);box-shadow:0 0 6px var(--green)}
+    .tabs-bar{display:flex;gap:0;border-bottom:1px solid var(--border)}
+    .tab{padding:10px 20px;font-size:13px;font-weight:600;color:var(--muted);background:none;border:none;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-family:inherit}
+    .tab.on{color:var(--text);border-bottom-color:var(--accent)}
+    .page{display:none}.page.on{display:block}
+    .main-grid{display:grid;grid-template-columns:300px 1fr 340px;min-height:calc(100vh - 90px)}
+    .sidebar{border-right:1px solid var(--border);padding:20px 16px;overflow-y:auto;max-height:calc(100vh - 90px);position:sticky;top:56px}
+    .slabel{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block}
+    .srow{margin-bottom:16px}
+    textarea,input,select{width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;padding:9px 11px;outline:none;transition:border-color .15s;border-radius:6px}
+    textarea{min-height:90px;resize:vertical}
+    textarea:focus,input:focus,select:focus{border-color:var(--accent)}
+    select[multiple]{height:150px}
+    .chips{display:flex;flex-wrap:wrap;gap:5px}
+    .chip{padding:4px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:11px;font-weight:600;cursor:pointer;transition:all .12s;font-family:inherit}
+    .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+    .cntbtns{display:flex;gap:5px}
+    .cbtn{padding:6px 12px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;border-radius:5px;transition:all .12s}
+    .cbtn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+    .btn-go{background:var(--accent);color:#fff;border:none;padding:11px 16px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;border-radius:6px;width:100%;transition:opacity .15s}
+    .btn-go:hover{opacity:.85}.btn-go:disabled{background:var(--border2);color:var(--muted);cursor:not-allowed}
+    .btn-sec{background:transparent;border:1px solid var(--border);color:var(--text2);padding:9px 14px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;cursor:pointer;border-radius:5px;transition:all .12s}
+    .btn-sm{padding:5px 10px;font-size:11px;font-weight:700;border:1px solid var(--border);background:var(--bg3);color:var(--text2);cursor:pointer;font-family:inherit;border-radius:4px;transition:all .12s;white-space:nowrap;text-decoration:none;display:inline-block}
+    .btn-sm:hover{border-color:var(--accent);color:var(--accent)}
+    .results-panel{border-right:1px solid var(--border);overflow-y:auto;max-height:calc(100vh - 90px)}
+    .results-inner{padding:16px;display:flex;flex-direction:column;gap:10px}
+    .empty-st{padding:40px 16px;text-align:center;color:var(--muted);font-size:13px}
+    .bcard{border:1px solid var(--border);background:var(--panel);cursor:pointer;transition:all .15s;border-radius:9px;overflow:hidden}
+    .bcard:hover{border-color:var(--border2)}.bcard.sel{border-color:var(--accent);background:var(--panel2)}
+    .bcard-head{padding:12px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+    .bname{font-family:'DM Serif Display',serif;font-size:19px}.btagline{font-size:11px;color:var(--muted);margin-top:2px;font-style:italic}
+    .bcard-body{padding:0 14px 12px}
+    .bmeta{font-size:12px;color:var(--text2);line-height:1.5;margin-bottom:8px}
+    .sbadge{font-size:10px;font-weight:700;padding:3px 7px;border-radius:4px}
+    .sbadge.low{background:var(--green-bg);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+    .sbadge.medium{background:var(--amber-bg);color:var(--amber);border:1px solid rgba(245,158,11,.2)}
+    .sbadge.high{background:var(--red-bg);color:var(--red);border:1px solid rgba(239,68,68,.2)}
+    .rbox{padding:12px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:7px;margin-bottom:12px}
+    .rnum{font-size:30px;font-weight:900;font-family:'DM Mono',monospace}
+    .rnum.low{color:var(--green)}.rnum.medium{color:var(--amber)}.rnum.high{color:var(--red)}
+    .rbar{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin:6px 0}
+    .rbar-fill{height:100%;border-radius:2px}
+    .rbar-fill.low{background:var(--green)}.rbar-fill.medium{background:var(--amber)}.rbar-fill.high{background:var(--red)}
+    .analysis-panel{overflow-y:auto;max-height:calc(100vh - 90px)}
+    .analysis-inner{padding:16px;display:flex;flex-direction:column;gap:12px}
+    .sblock{border:1px solid var(--border);border-radius:7px;overflow:hidden}
+    .sblock-head{padding:7px 11px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:5px}
+    .stitle{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+    .sblock-body{padding:10px 11px}
+    .hit{padding:7px 0;border-bottom:1px solid var(--border)}.hit:last-child{border:none}
+    .hit-name{font-size:13px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+    .hstatus{font-size:10px;font-weight:700;padding:2px 5px;border-radius:3px}
+    .hstatus.r{background:var(--green-bg);color:var(--green)}
+    .hstatus.p{background:var(--blue-bg);color:var(--blue)}
+    .hstatus.e{background:var(--amber-bg);color:var(--amber)}
+    .hstatus.x{background:var(--bg3);color:var(--muted)}
+    .hit-meta{font-size:11px;color:var(--muted);margin-top:2px}
+    .simbadge{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px}
+    .sim-hi{background:var(--amber-bg);color:var(--amber)}.sim-lo{background:var(--blue-bg);color:var(--blue)}
+    .sw-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .sw-tit{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+    .sw-item{font-size:11px;color:var(--text2);padding:2px 0;display:flex;gap:4px}
+    .vchip{font-size:11px;padding:3px 7px;border:1px solid var(--border);color:var(--text2);border-radius:4px;font-family:'DM Mono',monospace;display:inline-block}
+    .drow{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border)}.drow:last-child{border:none}
+    .dname{font-family:'DM Mono',monospace;font-size:12px}
+    .dst{font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px}
+    .dok{background:var(--green-bg);color:var(--green)}.dno{background:var(--red-bg);color:var(--red)}.dunk{background:var(--bg3);color:var(--muted);border:1px solid var(--border)}
+    .socrow{display:flex;align-items:center;gap:7px;padding:4px 0}
+    .socplat{font-size:11px;font-weight:600;color:var(--muted);width:85px}
+    .socfree{color:var(--green);font-size:11px}.socinf{font-size:12px;color:var(--text2)}
+    .ws-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+    .ws-dot.ok{background:var(--green)}.ws-dot.warn{background:var(--amber)}.ws-dot.risk{background:var(--red)}.ws-dot.info{background:var(--blue)}
+    .ws-find{font-size:11px;color:var(--muted);padding:2px 0;display:flex;gap:4px}
+    .sel-bar{border-top:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg2)}
+    .spill{display:flex;align-items:center;gap:5px;padding:4px 9px;background:var(--bg3);border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:600;color:var(--text2)}
+    .spill button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:12px;line-height:1;padding:0}
+    .cmp-grid{display:grid;gap:1px;background:var(--border);border:1px solid var(--border);margin:16px;border-radius:7px;overflow:hidden}
+    .cmpcol{background:var(--panel);padding:14px}
+    .cmp-name{font-family:'DM Serif Display',serif;font-size:16px;margin-bottom:3px}
+    .cmp-sc{font-size:26px;font-weight:900;font-family:'DM Mono',monospace}
+    .verify-layout{display:grid;grid-template-columns:300px 1fr;min-height:calc(100vh - 90px)}
+    .vresult{padding:20px;overflow-y:auto}
+    .spinner{display:inline-block;width:13px;height:13px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .loading-st{padding:24px;text-align:center;color:var(--muted);font-size:13px;display:flex;align-items:center;justify-content:center;gap:7px}
+    .pbar-wrap{margin-top:12px}.pbar{height:3px;background:var(--border);border-radius:2px;overflow:hidden}
+    .pfill{height:100%;background:var(--accent);border-radius:2px;transition:width .4s}
+    .plabel{font-size:11px;color:var(--muted);margin-top:4px;font-style:italic}
+    small,sm{font-size:11px;color:var(--muted)}
+    .tag{font-size:10px;padding:2px 6px;border:1px solid var(--border);color:var(--muted);border-radius:3px}
+    .elink{font-size:11px;color:var(--accent);text-decoration:none}.elink:hover{text-decoration:underline}
+    .parere-box{background:rgba(245,158,11,.04);border:1px solid rgba(245,158,11,.2);border-radius:7px;padding:11px}
+    .parere-v{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;margin-bottom:7px}
+    .parere-v.ok{background:var(--green-bg);color:var(--green)}.parere-v.warn{background:var(--amber-bg);color:var(--amber)}.parere-v.risk{background:var(--red-bg);color:var(--red)}
+    .parere-txt{font-size:12px;color:var(--text2);line-height:1.6}
+    .parere-disc{font-size:10px;color:var(--muted);font-style:italic;margin-top:7px;padding-top:7px;border-top:1px solid rgba(245,158,11,.15)}
+    @media(max-width:1200px){.main-grid{grid-template-columns:1fr}}
+    @media(max-width:900px){.verify-layout{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header class="header">
+  <div style="display:flex;align-items:baseline;gap:8px">
+    <span class="logo">NOMINIS</span>
+    <span class="sub">Pro</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="bdot" id="bdot"></span>
+    <button class="btn-sec" style="font-size:11px;padding:5px 10px" onclick="testHealth()">Status</button>
+  </div>
+</header>
+
+<div class="tabs-bar">
+  <button class="tab on" onclick="switchTab('gen',this)">Genera & Analizza</button>
+  <button class="tab" onclick="switchTab('verify',this)">Verifica nome</button>
+</div>
+
+<!-- GENERA -->
+<div class="page on" id="page-gen">
+  <div class="main-grid">
+    <aside class="sidebar">
+      <div class="srow"><span class="slabel">Brief</span><textarea id="brief" placeholder="Descrivi il progetto, tono, target, promessa, vincoli..."></textarea></div>
+      <div class="srow"><span class="slabel">Settore</span><input id="sector" placeholder="Es. Food & Beverage, Tech..."></div>
+      <div class="srow"><span class="slabel">Mercato</span><input id="market" placeholder="Es. Italia, Europa, Globale..."></div>
+      <div class="srow">
+        <span class="slabel">Stile</span>
+        <div class="chips">
+          <button class="chip on" onclick="this.classList.toggle('on')">Evocativo</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Premium</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Tecnico</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Inventato</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Internazionale</button>
+          <button class="chip" onclick="this.classList.toggle('on')">100% Italiano</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Giocoso</button>
+          <button class="chip" onclick="this.classList.toggle('on')">Minimal</button>
+        </div>
+      </div>
+      <div class="srow">
+        <span class="slabel">Quanti nomi?</span>
+        <div class="cntbtns">
+          <button class="cbtn" onclick="setCnt(this)" data-v="4">4</button>
+          <button class="cbtn on" onclick="setCnt(this)" data-v="6">6</button>
+          <button class="cbtn" onclick="setCnt(this)" data-v="8">8</button>
+          <button class="cbtn" onclick="setCnt(this)" data-v="10">10</button>
+        </div>
+      </div>
+      <div class="srow">
+        <span class="slabel">Classi NICE</span>
+        <select id="niceGen" multiple></select>
+        <div style="font-size:10px;color:var(--muted);margin-top:3px">Cmd/Ctrl+click per selezionare più classi</div>
+      </div>
+      <button class="btn-go" id="genBtn" onclick="runGenerate()">Genera &amp; Verifica →</button>
+      <div id="pbar-wrap" style="display:none;margin-top:12px">
+        <div class="pbar"><div class="pfill" id="pfill" style="width:0%"></div></div>
+        <div class="plabel" id="plabel">Generazione in corso...</div>
+      </div>
+    </aside>
+
+    <div class="results-panel">
+      <div class="results-inner" id="results"><div class="empty-st">I nomi generati appariranno qui.</div></div>
+      <div class="sel-bar" id="sel-bar" style="display:none">
+        <span style="font-size:11px;font-weight:700;color:var(--text2)">Selezionati:</span>
+        <div id="sel-pills" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <button class="btn-sm" onclick="showComparison()" style="margin-left:auto">Confronta →</button>
+        <button class="btn-sm" onclick="exportSelPdf()">⬇ Report PDF</button>
+      </div>
+      <div id="cmp-wrap" style="display:none"></div>
+    </div>
+
+    <div class="analysis-panel">
+      <div class="analysis-inner" id="analysis"><div class="empty-st">Clicca una card per l'analisi.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- VERIFICA -->
+<div class="page" id="page-verify">
+  <div class="verify-layout">
+    <aside class="sidebar">
+      <div class="srow"><span class="slabel">Nome</span><input id="vName" placeholder="Es. Aurelius, Nuvilù..." onkeydown="if(event.key==='Enter')runVerify()"></div>
+      <div class="srow"><span class="slabel">Settore</span><input id="vSector" placeholder="Es. food, moda, tech..."></div>
+      <div class="srow"><span class="slabel">Classi NICE</span><select id="niceVerify" multiple></select></div>
+      <button class="btn-go" id="verifyBtn" onclick="runVerify()">Verifica →</button>
+    </aside>
+    <div class="vresult" id="vresult"><div class="empty-st">Inserisci un nome e clicca Verifica.</div></div>
+  </div>
+</div>
+
+<script>
+const NICE=[[1,"Prodotti chimici"],[2,"Pitture, vernici"],[3,"Cosmetici, detergenti"],[4,"Combustibili, oli"],[5,"Farmaceutici"],[6,"Metalli comuni"],[7,"Macchine, motori"],[8,"Utensili manuali"],[9,"Apparecchi scientifici, elettronici"],[10,"Apparecchi medicali"],[11,"Illuminazione, riscaldamento"],[12,"Veicoli"],[13,"Armi da fuoco"],[14,"Metalli preziosi, gioielli"],[15,"Strumenti musicali"],[16,"Carta, cartoleria"],[17,"Gomma, plastica"],[18,"Cuoio, borse"],[19,"Materiali da costruzione"],[20,"Mobili, arredamento"],[21,"Utensili casalinghi"],[22,"Corde, reti, tessuti"],[23,"Fili per uso tessile"],[24,"Tessuti, biancheria"],[25,"Abbigliamento, calzature"],[26,"Merletti, nastri"],[27,"Tappeti, rivestimenti"],[28,"Giochi, giocattoli"],[29,"Carni, pesce, latticini"],[30,"Caffè, farina, pasticceria"],[31,"Cereali, frutta fresca"],[32,"Birre, acque, succhi"],[33,"Bevande alcoliche"],[34,"Tabacco"],[35,"Pubblicità, gestione aziendale"],[36,"Finanza, assicurazioni"],[37,"Costruzioni, riparazioni"],[38,"Telecomunicazioni"],[39,"Trasporti, viaggi"],[40,"Trattamento materiali"],[41,"Istruzione, intrattenimento"],[42,"Servizi scientifici, IT"],[43,"Ristorazione, alloggio"],[44,"Servizi medici, veterinari"],[45,"Servizi legali, sicurezza"]];
+function fillNice(id){const s=document.getElementById(id);NICE.forEach(([n,l])=>{const o=document.createElement('option');o.value=String(n);o.textContent=`${n} — ${l}`;s.appendChild(o);})}
+fillNice('niceGen');fillNice('niceVerify');
+
+function esc(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
+function selOpts(id){return Array.from(document.getElementById(id).selectedOptions).map(o=>o.value)}
+function styles(){return Array.from(document.querySelectorAll('#page-gen .chip.on')).map(c=>c.textContent.trim())}
+function setCnt(el){document.querySelectorAll('.cbtn').forEach(b=>b.classList.remove('on'));el.classList.add('on')}
+function getCnt(){return parseInt(document.querySelector('.cbtn.on')?.dataset.v||6)}
+
+const SM={Registered:{l:'Registrato',c:'r'},Renewed:{l:'Rinnovato',c:'r'},'IR accepted':{l:'IR Accettato',c:'r'},'Application published':{l:'Pubblicato',c:'p'},Filed:{l:'Depositato',c:'p'},'Under examination':{l:'In esame',c:'p'},Opposed:{l:'Opposto',c:'p'},'Application refused':{l:'Rifiutato',c:'x'},'Registration expired':{l:'Scaduto',c:'e'},'Registration cancelled':{l:'Annullato',c:'x'},'Removed from the Register':{l:'Rimosso',c:'x'}};
+const isActive=s=>['Registered','Renewed','IR accepted','Application published','Filed','Under examination','Opposed'].includes(s);
+
+function calcRisk(results){
+  const active=(results||[]).filter(t=>isActive(t.status||''));
+  const exactActive=active.filter(t=>(t.similarity_score||0)>=95);
+  const highActive=active.filter(t=>(t.similarity_score||0)>=85&&(t.similarity_score||0)<95);
+  if(exactActive.length>0){
+    return{score:95,zone:'high',verdict:'Sfavorevole — sconsigliato senza consulenza IP',
+      breakdown:[`Match diretto "${exactActive[0].name}" (${exactActive[0].similarity_score}%) su marchio attivo`]};
+  }
+  let score=0,breakdown=[];
+  if(highActive.length>0){score+=45;breakdown.push(`Match alta sim. (${highActive[0].similarity_score}%) attivo: +45`)}
+  else if(active.length>0){const p=active.length===1?25:active.length===2?32:40;score+=p;breakdown.push(`Marchi attivi (${active.length}): +${p}`)}
+  const sim=(results||[]).filter(t=>!isActive(t.status||''));
+  if(sim.length>0){const p=Math.min(sim.length*3,10);score+=p;breakdown.push(`Simili (${sim.length}): +${p}`)}
+  if((results||[]).length===0){score=Math.max(0,score-5);breakdown.push('Nessun risultato: −5')}
+  score=Math.min(100,Math.max(0,Math.round(score)));
+  const zone=score<=30?'low':score<=60?'medium':'high';
+  const verdicts={low:'Rischio contenuto — prosegui con verifica formale',medium:'Rischio moderato — approfondire prima di procedere',high:'Rischio elevato — sconsigliato senza consulenza IP'};
+  return{score,zone,verdict:verdicts[zone],breakdown};
+}
+
+function riskHtml(rs){
+  if(!rs)return'';
+  return`<div class="rbox">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+      <div><div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:1px">Risk Score</div>
+      <span class="rnum ${rs.zone}">${rs.score}<span style="font-size:13px;color:var(--muted)">/100</span></span></div>
+    </div>
+    <div class="rbar"><div class="rbar-fill ${rs.zone}" style="width:${rs.score}%"></div></div>
+    <div style="font-size:11px;color:var(--text2)">${esc(rs.verdict)}</div>
+    ${rs.breakdown?.length?`<div style="font-size:10px;color:var(--muted);margin-top:4px;font-family:'DM Mono',monospace">${rs.breakdown.map(esc).join(' · ')}</div>`:''}
+  </div>`;
+}
+
+function switchTab(name,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  document.getElementById('page-'+name).classList.add('on');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  btn.classList.add('on');
+}
+
+async function testHealth(){const dot=document.getElementById('bdot');dot.className='bdot';try{const r=await fetch('/health');dot.className=r.ok?'bdot ok':'bdot';}catch{dot.className='bdot';}}
+
+let allBrands=[],selSet=new Set();
+
+async function runGenerate(){
+  const brief=document.getElementById('brief').value.trim();
+  if(!brief){alert('Inserisci il brief');return;}
+  const btn=document.getElementById('genBtn');btn.disabled=true;
+  allBrands=[];selSet.clear();updateSelBar();
+  document.getElementById('results').innerHTML='<div class="loading-st"><div class="spinner"></div>Generazione AI in corso...</div>';
+  document.getElementById('analysis').innerHTML='<div class="empty-st">In attesa...</div>';
+  document.getElementById('cmp-wrap').style.display='none';
+  const pw=document.getElementById('pbar-wrap'),pf=document.getElementById('pfill'),pl=document.getElementById('plabel');
+  pw.style.display='block';pf.style.width='5%';pl.textContent='Generazione nomi AI...';
+  const body={description:brief,sector:document.getElementById('sector').value.trim(),market:document.getElementById('market').value.trim(),styles:styles(),count:getCnt(),niceClasses:selOpts('niceGen')};
+  try{
+    pf.style.width='20%';
+    const res=await fetch('/brands/generate-analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    pf.style.width='90%';pl.textContent='Elaborazione...';
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.detail||'Errore');
+    allBrands=data.brands||[];
+    pf.style.width='100%';pl.textContent=`${allBrands.length} nomi analizzati ✓`;
+    setTimeout(()=>{pw.style.display='none';},1500);
+    renderCards(allBrands);
+    if(allBrands.length>0){document.querySelector('.bcard')?.classList.add('sel');renderAnalysis(0);}
+  }catch(e){
+    document.getElementById('results').innerHTML=`<div class="empty-st" style="color:var(--red)">${esc(e.message)}</div>`;
+    pw.style.display='none';
+  }
+  btn.disabled=false;
+}
+
+function renderCards(brands){
+  const box=document.getElementById('results');
+  if(!brands.length){box.innerHTML='<div class="empty-st">Nessun nome generato.</div>';return;}
+  box.innerHTML='';
+  brands.forEach((b,i)=>{
+    const rs=calcRisk((b.euipo?.results)||[]);
+    // anche tieni il risk del backend per riferimento
+    b._rs=rs;
+    const eu=b.euipo||{};
+    const direct=(eu.results||[]).filter(r=>isActive(r.status||'')&&(r.similarity_score||0)>=85).length;
+    const btxt=eu.total===0?'LIBERO':direct>0?`${direct} CONFLITTO${direct>1?'I':''}`:eu.total>0?`${eu.total} SIMILI`:'0';
+    const bcls=eu.total===0?'low':direct>0?'high':'medium';
+    const card=document.createElement('div');card.className='bcard';card.id=`card-${i}`;
+    card.innerHTML=`<div class="bcard-head">
+      <div><div class="bname">${esc(b.name)}</div><div class="btagline">"${esc(b.tagline||'')}"</div></div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+        <span class="sbadge ${rs.zone}">${rs.score}/100</span>
+        <span class="sbadge ${bcls}">${btxt}</span>
+      </div>
+    </div>
+    <div class="bcard-body">
+      <div class="bmeta">${esc((b.rationale||'').slice(0,110))}${(b.rationale||'').length>110?'…':''}</div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        ${b.track?`<span class="tag">${esc(b.track)}</span>`:''}
+        ${b.territory?`<span class="tag">${esc(b.territory)}</span>`:''}
+        <label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:var(--muted)">
+          <input type="checkbox" id="sel-${i}" onclick="toggleSel(${i},event)" style="width:auto;accent-color:var(--accent)"> Seleziona
+        </label>
+      </div>
+    </div>`;
+    card.addEventListener('click',(e)=>{if(e.target.type==='checkbox')return;document.querySelectorAll('.bcard').forEach(c=>c.classList.remove('sel'));card.classList.add('sel');renderAnalysis(i);});
+    box.appendChild(card);
+  });
+}
+
+function toggleSel(i,e){e.stopPropagation();if(selSet.has(i))selSet.delete(i);else selSet.add(i);updateSelBar();}
+function updateSelBar(){
+  const bar=document.getElementById('sel-bar'),pills=document.getElementById('sel-pills');
+  if(selSet.size===0){bar.style.display='none';return;}
+  bar.style.display='flex';
+  pills.innerHTML=[...selSet].map(i=>{const b=allBrands[i];return`<div class="spill">${esc(b.name)}<span class="sbadge ${b._rs?.zone||'low'}" style="font-size:9px">${b._rs?.score||0}</span><button onclick="desel(${i})">×</button></div>`;}).join('');
+}
+function desel(i){selSet.delete(i);const cb=document.getElementById(`sel-${i}`);if(cb)cb.checked=false;updateSelBar();}
+
+function showComparison(){
+  if(selSet.size===0)return;
+  const wrap=document.getElementById('cmp-wrap');
+  const cols=[...selSet].map(i=>{const b=allBrands[i];const rs=b._rs||{};return`<div class="cmpcol">
+    <div class="cmp-name">${esc(b.name)}</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:7px;font-style:italic">"${esc(b.tagline||'')}"</div>
+    <div class="cmp-sc ${rs.zone||'low'}">${rs.score||0}</div>
+    <div style="font-size:11px;color:var(--text2);margin-bottom:6px">${esc(rs.verdict||'')}</div>
+    ${b.territory?`<div style="font-size:11px;color:var(--muted)">↳ ${esc(b.territory)}</div>`:''}
+    ${b.tone_of_voice?`<div style="font-size:11px;color:var(--muted);font-style:italic;margin-top:3px">${esc(b.tone_of_voice)}</div>`:''}
+    <div style="font-size:11px;color:var(--muted);margin-top:5px">EUIPO: ${(b.euipo?.total)||0} marchi</div>
+  </div>`;}).join('');
+  wrap.style.display='block';
+  wrap.innerHTML=`<div class="cmp-grid" style="grid-template-columns:repeat(${selSet.size},1fr)">${cols}</div>`;
+  wrap.scrollIntoView({behavior:'smooth'});
+}
+
+function renderAnalysis(i){
+  const b=allBrands[i];if(!b)return;
+  const rs=b._rs||calcRisk((b.euipo?.results)||[]);
+  const eu=b.euipo||{};
+  const results=eu.results||[];
+  
+  // EUIPO hits
+  let euHtml='';
+  if(results.length===0){euHtml='<div style="font-size:11px;color:var(--green);padding:6px 0">✓ Nessun marchio trovato su EUIPO</div>';}
+  else{
+    const renderHit=r=>{const sm=SM[r.status||'']||{l:r.status||'?',c:'x'};const sc=r.similarity_score;return`<div class="hit"><div class="hit-name">${esc(r.name||'—')}${sc!=null&&sc<100?`<span class="simbadge ${sc>=85?'sim-hi':'sim-lo'}">~${sc}%</span>`:''}<span class="hstatus ${sm.c}">${sm.l}</span></div><div class="hit-meta">${r.applicant?`<b>${esc(r.applicant)}</b> · `:''}N° ${esc(r.applicationNumber||'—')} ${(r.niceClasses||[]).length?`<br>Classi: ${r.niceClasses.join(', ')}`:''}</div></div>`;};
+    const dir=results.filter(r=>(r.similarity_score||0)>=85).slice(0,5);
+    const phon=results.filter(r=>(r.similarity_score||0)<85).slice(0,3);
+    if(dir.length)euHtml+=dir.map(renderHit).join('');
+    if(phon.length)euHtml+=`<div style="font-size:10px;font-weight:700;color:var(--blue);padding:7px 0 3px;text-transform:uppercase;letter-spacing:1px">Simili fonetici</div>`+phon.map(renderHit).join('');
+  }
+
+  // S&W
+  const swHtml=b.strengths?.length||b.weaknesses?.length?`<div class="sblock"><div class="sblock-head"><span class="stitle">Punti di forza & criticità</span></div><div class="sblock-body"><div class="sw-grid"><div><div class="sw-tit">↗ Punti di forza</div>${(b.strengths||[]).map(s=>`<div class="sw-item"><span style="color:var(--green)">↗</span>${esc(s)}</div>`).join('')||'<div style="font-size:11px;color:var(--muted)">—</div>'}</div><div><div class="sw-tit">↘ Criticità</div>${(b.weaknesses||[]).map(s=>`<div class="sw-item"><span style="color:var(--amber)">↘</span>${esc(s)}</div>`).join('')||'<div style="font-size:11px;color:var(--muted)">—</div>'}</div></div></div></div>`:'';
+
+  // Variants
+  const varHtml=b.variants?.length?`<div class="sblock"><div class="sblock-head"><span class="stitle">Varianti</span></div><div class="sblock-body" style="display:flex;flex-wrap:wrap;gap:5px">${b.variants.map(v=>`<span class="vchip">${esc(v)}</span>`).join('')}</div></div>`:'';
+
+  // Web search
+  const ws=b.webSearch||b.web_search;
+  const wsHtml=ws?`<div class="sblock"><div class="sblock-head"><span class="stitle">🌐 Ricerca web</span></div><div class="sblock-body"><div style="display:flex;align-items:center;gap:5px;margin-bottom:6px"><span class="ws-dot ${ws.verdict||'info'}"></span><span style="font-size:12px;color:var(--text2)">${esc(ws.summary||'')}</span></div>${(ws.findings||[]).map(f=>`<div class="ws-find"><span>·</span>${esc(f)}</div>`).join('')}</div></div>`:'';
+
+  // Domains
+  const doms=b.domains?.domains||[];
+  const domHtml=doms.length?`<div class="sblock"><div class="sblock-head"><span class="stitle">🌐 Domini</span></div><div class="sblock-body">${doms.map(d=>`<div class="drow"><span class="dname">${esc(d.domain)}</span><span class="dst ${d.available===true?'dok':d.available===false?'dno':'dunk'}">${d.available===true?'✓ libero':d.available===false?'✗ occupato':'?'}</span></div>`).join('')}</div></div>`:'';
+
+  // Social
+  const soc=b.social?.social||{};
+  const socEntries=Object.entries(soc);
+  const socHtml=socEntries.length?`<div class="sblock"><div class="sblock-head"><span class="stitle">📱 Social</span></div><div class="sblock-body">${socEntries.map(([k,v])=>`<div class="socrow"><span class="socplat">${esc(k)}</span><span class="${v.status==='available'?'socfree':'socinf'}">${v.status==='available'?'✓ Libero':esc(v.status||'')}</span></div>`).join('')}</div></div>`:'';
+
+  // Parere
+  const par=b.parere;
+  const parLabels={ok:'Favorevole',warn:'Cauto',risk:'Critico'};
+  const parHtml=par?`<div class="sblock"><div class="sblock-head"><span class="stitle">⚖ Parere preliminare</span></div><div class="sblock-body"><div class="parere-box"><span class="parere-v ${par.verdict||'warn'}">${parLabels[par.verdict]||par.verdict||'—'}</span><div class="parere-txt">${esc(par.parere||'')}</div><div class="parere-disc">${esc(par.disclaimer||'')}</div></div></div></div>`:'';
+
+  document.getElementById('analysis').innerHTML=`
+    ${riskHtml(rs)}
+    <div class="sblock"><div class="sblock-head"><span class="stitle">Brand</span></div><div class="sblock-body">
+      <div style="font-family:'DM Serif Display',serif;font-size:17px;margin-bottom:3px">${esc(b.name)}</div>
+      <div style="font-size:11px;color:var(--muted);font-style:italic;margin-bottom:8px">"${esc(b.tagline||'')}"</div>
+      ${b.tone_of_voice?`<div style="font-size:11px;color:var(--muted);margin-bottom:3px">Tone: <em>${esc(b.tone_of_voice)}</em></div>`:''}
+      ${b.territory?`<div style="font-size:11px;color:var(--muted);margin-bottom:7px">↳ ${esc(b.territory)}</div>`:''}
+      <div style="font-size:12px;color:var(--text2);line-height:1.5">${esc(b.rationale||'')}</div>
+      ${(b.nice_classes||[]).length?`<div style="font-size:11px;color:var(--muted);margin-top:7px">Classi NICE: ${b.nice_classes.join(', ')}</div>`:''}
+    </div></div>
+    ${swHtml}${varHtml}
+    <div class="sblock"><div class="sblock-head"><span class="stitle">EUIPO — ${eu.total||0} marchi</span>${eu.direct_count!=null?`<span style="font-size:10px;color:var(--muted);margin-left:auto">${eu.direct_count} diretti · ${eu.phonetic_count||0} fonetici</span>`:''}</div><div class="sblock-body">${euHtml}</div></div>
+    ${wsHtml}${domHtml}${socHtml}${parHtml}
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn-sm" onclick="reqWebSearch(${i})">🔍 Ricerca web</button>
+      <button class="btn-sm" onclick="reqParere(${i})">⚖ Genera parere</button>
+      <a class="btn-sm elink" href="https://euipo.europa.eu/eSearch/#basic/1+1+1+1/${encodeURIComponent(b.name)}" target="_blank">eSearch ↗</a>
+      <button class="btn-sm" onclick="exportPdf(${i})">⬇ PDF</button>
+    </div>`;
+}
+
+async function reqWebSearch(i){
+  const b=allBrands[i];const sector=document.getElementById('sector').value.trim()||'generale';
+  try{const r=await fetch('/web-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:b.name,sector})});const d=await r.json();b.webSearch=d;renderAnalysis(i);}catch(e){alert('Errore: '+e.message);}
+}
+
+async function reqParere(i){
+  const b=allBrands[i];
+  try{
+    const r=await fetch('/parere',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:b.name,sector:document.getElementById('sector').value.trim()||'generale',market:document.getElementById('market').value.trim()||'Europa',euipo:b.euipo||{},web_search:b.webSearch||null,domains:b.domains||null,social:b.social||null})});
+    const d=await r.json();b.parere=d;renderAnalysis(i);
+  }catch(e){alert('Errore: '+e.message);}
+}
+
+async function exportPdf(i){
+  const b=allBrands[i];
+  const rs=b._rs||{};
+  const res=await fetch('/brands/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selected_brand:b,analysis:{euipo:b.euipo,domains:b.domains,social:b.social,risk:{trademark_risk:rs.score||0,brandability_score:70,final_score:100-(rs.score||0),verdict:rs.verdict||'',level:rs.zone||'low',reason:(rs.breakdown||[]).join(' · ')}}})});
+  const blob=await res.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`${(b.name||'report').replace(/\s+/g,'_')}.pdf`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+
+async function exportSelPdf(){if(selSet.size>0)await exportPdf([...selSet][0]);}
+
+// ── VERIFY ─────────────────────────────────────
+async function runVerify(){
+  const name=document.getElementById('vName').value.trim();
+  if(!name){alert('Inserisci un nome');return;}
+  const niceClasses=selOpts('niceVerify');
+  const sector=document.getElementById('vSector').value.trim()||'generale';
+  const btn=document.getElementById('verifyBtn');btn.disabled=true;
+  const box=document.getElementById('vresult');
+  box.innerHTML='<div class="loading-st"><div class="spinner"></div>Verifica in corso...</div>';
+  try{
+    const [er,dr,sr]=await Promise.all([
+      fetch('/euipo/search-clean',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:name,niceClasses})}),
+      fetch('/domain-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}),
+      fetch('/social-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})}),
+    ]);
+    const euipo=await er.json(),domains=await dr.json(),social=await sr.json();
+    const rs=calcRisk(euipo.results||[]);
+    renderVerify(name,euipo,domains,social,rs,null);
+    fetch('/web-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,sector})}).then(r=>r.json()).then(ws=>renderVerify(name,euipo,domains,social,rs,ws)).catch(()=>{});
+  }catch(e){box.innerHTML=`<div class="empty-st" style="color:var(--red)">${esc(e.message)}</div>`;}
+  btn.disabled=false;
+}
+
+function renderVerify(name,euipo,domains,social,rs,ws){
+  const box=document.getElementById('vresult');
+  const results=euipo.results||[];
+  let euHtml='';
+  if(results.length===0){euHtml='<div style="font-size:11px;color:var(--green);padding:6px 0">✓ Nessun marchio trovato su EUIPO</div>';}
+  else{
+    const renderHit=r=>{const sm=SM[r.status||'']||{l:r.status||'?',c:'x'};const sc=r.similarity_score;return`<div class="hit"><div class="hit-name">${esc(r.name||'—')}${sc!=null&&sc<100?`<span class="simbadge ${sc>=85?'sim-hi':'sim-lo'}">~${sc}%</span>`:''}<span class="hstatus ${sm.c}">${sm.l}</span></div><div class="hit-meta">${r.applicant?`<b>${esc(r.applicant)}</b> · `:''}N° ${esc(r.applicationNumber||'—')} ${(r.niceClasses||[]).length?`<br>Classi: ${r.niceClasses.join(', ')}`:''}</div></div>`;};
+    const dir=results.filter(r=>(r.similarity_score||0)>=85).slice(0,5);
+    const phon=results.filter(r=>(r.similarity_score||0)<85).slice(0,3);
+    if(dir.length)euHtml+=dir.map(renderHit).join('');
+    if(phon.length)euHtml+=`<div style="font-size:10px;font-weight:700;color:var(--blue);padding:7px 0 3px;text-transform:uppercase;letter-spacing:1px">Simili fonetici</div>`+phon.map(renderHit).join('');
+  }
+  const domHtml=(domains.domains||[]).map(d=>`<div class="drow"><span class="dname">${esc(d.domain)}</span><span class="dst ${d.available===true?'dok':d.available===false?'dno':'dunk'}">${d.available===true?'✓ libero':d.available===false?'✗ occupato':'?'}</span></div>`).join('');
+  const socHtml=Object.entries(social.social||{}).map(([k,v])=>`<div class="socrow"><span class="socplat">${esc(k)}</span><span class="${v.status==='available'?'socfree':'socinf'}">${v.status==='available'?'✓ Libero':esc(v.status||'')}</span></div>`).join('');
+  const wsHtml=ws?`<div class="sblock"><div class="sblock-head"><span class="stitle">🌐 Ricerca web</span></div><div class="sblock-body"><div style="display:flex;align-items:center;gap:5px;margin-bottom:6px"><span class="ws-dot ${ws.verdict||'info'}"></span><span style="font-size:12px;color:var(--text2)">${esc(ws.summary||'')}</span></div>${(ws.findings||[]).map(f=>`<div class="ws-find"><span>·</span>${esc(f)}</div>`).join('')}</div></div>`:`<div class="sblock"><div class="sblock-head"><span class="stitle">🌐 Ricerca web</span></div><div class="sblock-body"><div class="loading-st" style="padding:6px"><div class="spinner"></div>In corso...</div></div></div>`;
+
+  box.innerHTML=`
+    <div style="font-family:'DM Serif Display',serif;font-size:24px;margin-bottom:14px">${esc(name)}</div>
+    ${riskHtml(rs)}
+    <div class="sblock" style="margin-bottom:12px"><div class="sblock-head"><span class="stitle">EUIPO — ${euipo.total||0} marchi</span>${euipo.direct_count!=null?`<span style="font-size:10px;color:var(--muted);margin-left:auto">${euipo.direct_count} diretti · ${euipo.phonetic_count||0} fonetici</span>`:''}</div><div class="sblock-body">${euHtml}</div></div>
+    ${wsHtml}
+    <div class="sblock" style="margin:12px 0"><div class="sblock-head"><span class="stitle">🌐 Domini</span></div><div class="sblock-body">${domHtml||'<div style="font-size:11px;color:var(--muted)">Nessun dato</div>'}</div></div>
+    <div class="sblock" style="margin-bottom:12px"><div class="sblock-head"><span class="stitle">📱 Social</span></div><div class="sblock-body">${socHtml||'<div style="font-size:11px;color:var(--muted)">Nessun dato</div>'}</div></div>
+    <a class="btn-sm elink" href="https://euipo.europa.eu/eSearch/#basic/1+1+1+1/${encodeURIComponent(name)}" target="_blank">eSearch Plus ↗</a>`;
+}
+
+window.addEventListener('load',()=>setTimeout(testHealth,500));
+</script>
+</body>
+</html>
